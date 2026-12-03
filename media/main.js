@@ -15,6 +15,7 @@ const visible = () => (layout === 'dual' ? panes : [panes[0]]);
 // ---------------------------------------------------------------- 도구 모음
 const BUTTONS = [
   ['refresh', 'refresh', '', '새로 고침'], ['|'],
+  ['openWorkspace', 'root-folder', '작업 영역'], ['|'],
   ['copy', 'copy', '복사'], ['move', 'arrow-right', '이동'], ['delete', 'trash', '삭제'],
   ['rename', 'edit', '이름'], ['mkdir', 'new-folder', '새 폴더'], ['|'],
   ['compress', 'file-zip', '압축'], ['extract', 'package', '풀기'], ['|'],

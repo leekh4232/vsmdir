@@ -616,6 +616,7 @@ const MENU = [
   ['compress', 'file-zip', 'ZIP 파일로 압축'], ['compressMove', 'file-zip', '압축 후 원본 삭제'], ['extract', 'package', '압축 풀기'],
   ['mcd', 'list-tree', 'MCD - 폴더 찾아 이동'], ['qcd', 'bookmark', 'QCD - 자주 가는 폴더'], ['find', 'search', '파일 찾기'],
   ['cmdline', 'terminal-cmd', '명령 실행'], ['terminal', 'terminal', '터미널 보기'],
+  ['openWorkspace', 'root-folder', 'VS Code 작업 영역으로 열기'],
   ['copyPath', 'link', '경로 복사'], ['reveal', 'folder-opened', ops.isMac ? 'Finder에서 보기' : '파일 탐색기에서 표시'],
   ['props', 'info', ops.isMac ? '정보 가져오기' : '속성'], ['toggleLayout', 'split-horizontal', '단일·듀얼 패널 전환'],
   ['refresh', 'refresh', '새로 고침'], ['addFavorite', 'star-add', '즐겨찾기에 추가'], ['toggleGrid', 'table', '격자 보이기 켜기·끄기'], ['toggleTree', 'layout-sidebar-left', '폴더 트리 열기·닫기'],
@@ -728,6 +729,26 @@ A.addFavorite = async arg => {
   if (list.some(x => ops.samePath(x, p))) return vscode.window.setStatusBarMessage(`VSMdir: 이미 즐겨찾기에 있습니다 - ${p}`, 3000);
   await setFavorites([...list, p]);
   vscode.window.setStatusBarMessage(`VSMdir: 즐겨찾기에 추가했습니다 - ${p}`, 3000);
+};
+// VS Code 작업 영역으로 열기: 대상은 folderArg 와 같다(트리 폴더 → 커서의 폴더 → 지금 폴더)
+A.openWorkspace = async arg => {
+  const dir = folderArg(arg);
+  if (!dir) return;
+  if (arc.inside(dir)) return vscode.window.setStatusBarMessage('VSMdir: 압축 파일 안의 폴더는 작업 영역으로 열 수 없습니다', 3000);
+  const uri = vscode.Uri.file(dir);
+  const folders = vscode.workspace.workspaceFolders || [];
+  const added = folders.some(f => ops.samePath(f.uri.fsPath, dir));
+  const pick = await vscode.window.showQuickPick([
+    { label: '$(window) 이 창에서 열기', description: '지금 창의 작업 영역을 이 폴더로 바꿉니다', id: 'here' },
+    { label: '$(empty-window) 새 창에서 열기', description: '지금 창은 그대로 둡니다', id: 'new' },
+    ...(added ? [] : [{ label: '$(root-folder) 지금 작업 영역에 추가', description: '여러 폴더 작업 영역으로 만듭니다', id: 'add' }]),
+  ], { title: `VS Code 작업 영역으로 열기 - ${dir}`, placeHolder: '어디에서 열지 고르세요' });
+  if (!pick) return;
+  if (pick.id === 'add') {
+    if (!vscode.workspace.updateWorkspaceFolders(folders.length, 0, { uri })) err('작업 영역에 폴더를 추가하지 못했습니다');
+    return;
+  }
+  vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: pick.id === 'new' });
 };
 A.removeFavorite = async arg => {
   const p = arg?.path || cwd();

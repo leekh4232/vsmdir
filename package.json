@@ -86,6 +86,11 @@
         "category": "VSMdir"
       },
       {
+        "command": "vsmdir.openWorkspace",
+        "title": "VS Code 작업 영역으로 열기",
+        "category": "VSMdir"
+      },
+      {
         "command": "vsmdir.terminal",
         "title": "터미널 보기",
         "category": "VSMdir"
@@ -354,6 +359,21 @@
     ],
     "menus": {
       "webview/context": [
+        {
+          "command": "vsmdir.openWorkspace",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "0_workspace@1"
+        },
+        {
+          "command": "vsmdir.openWorkspace",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "0_workspace@1"
+        },
+        {
+          "command": "vsmdir.openWorkspace",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem'",
+          "group": "0_workspace@1"
+        },
         {
           "command": "vsmdir.open",
           "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
@@ -1013,6 +1033,10 @@
             "openTerminalHere": {
               "type": "string",
               "description": "이 폴더에서 터미널 열기"
+            },
+            "openWorkspace": {
+              "type": "string",
+              "description": "VS Code 작업 영역으로 열기"
             },
             "refresh": {
               "type": "string",
