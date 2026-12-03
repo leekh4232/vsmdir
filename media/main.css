@@ -25,7 +25,6 @@ select {
 #panes { flex: 1; display: flex; min-height: 0; min-width: 0; }
 .pane { position: relative; }
 .pane { flex: 1; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
-.pane + .pane { border-left: 1px solid var(--vscode-panel-border); }
 .pathbar { display: flex; align-items: center; gap: 2px; padding: 5px 8px; border-top: 2px solid transparent; }
 .pane.active .pathbar { border-top-color: var(--vscode-focusBorder); }
 .ibtn {
@@ -70,46 +69,19 @@ select {
 .pitem { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
 .pitem span { overflow: hidden; text-overflow: ellipsis; }
 .pitem.sel { background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground)); color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground)); }
-.pitem.dim, .trow.dim, tr.row.hid td { opacity: .55; }
+.pitem.dim, tr.row.hid td { opacity: .55; }
 .pempty { padding: 4px 10px; opacity: .6; }
 
-/* 폴더 트리 + 목록 */
+/* 목록 */
 .body { flex: 1; min-height: 0; display: flex; }
-.tree, .splitter { display: none; }
-.pane.tree-open .tree {
-  display: flex; flex-direction: column; flex: none; width: var(--tree-w, 230px); overflow: hidden; outline: none;
-  border-right: 1px solid var(--vscode-panel-border);
-}
-/* 위: 자주 쓰는 폴더, 아래: 드라이브. 각자 따로 스크롤 */
-.tsec { overflow: auto; padding: 4px 0; }
-.tquick { flex: none; max-height: 40%; }
-.tquick[style*="height"] { max-height: none; }
-.tdrive { flex: 1; min-height: 0; }
-.tsplit { flex: none; height: 5px; cursor: row-resize; border-top: 1px solid var(--vscode-panel-border); }
-.tsplit:hover { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
-.pane.tree-open .splitter { display: block; flex: none; width: 4px; margin-left: -4px; cursor: col-resize; position: relative; z-index: 2; }
-.splitter:hover { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
-.trow { display: flex; align-items: center; height: 22px; padding: 0 8px 0 6px; white-space: nowrap; cursor: pointer; }
-.tname { overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
-/* 깊이 한 칸 = 16px. 가운데에 세로 안내선을 그어 실제 트리처럼 보이게 한다 */
-.ind { flex: none; width: 16px; align-self: stretch; position: relative; }
-.ind::before {
-  content: ''; position: absolute; left: 8px; top: 0; bottom: 0;
-  border-left: 1px solid var(--vscode-tree-indentGuidesStroke, rgba(128, 128, 128, .4));
-}
-.trow:hover { background: var(--vscode-list-hoverBackground); }
-.trow.sel { background: var(--vscode-list-inactiveSelectionBackground); }
-.tree:focus .trow.sel { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
-.tchev { flex: none; width: 16px; text-align: center; font-size: 14px !important; opacity: .8; }
 
 /* 아이콘 테마 아이콘: 그림(svg·png) 또는 글꼴 글자 */
 .fi { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
   background: center / 16px no-repeat; font-style: normal; }
 .fi::before { line-height: 16px; -webkit-font-smoothing: antialiased; }
-.tchev.leaf { visibility: hidden; }
 
 /* 끌어다 놓을 자리 */
-tr.row.drop td, .trow.drop { background: var(--vscode-list-dropBackground, var(--vscode-list-hoverBackground)) !important; }
+tr.row.drop td { background: var(--vscode-list-dropBackground, var(--vscode-list-hoverBackground)) !important; }
 .wrap.drop { outline: 2px dashed var(--vscode-focusBorder); outline-offset: -3px; }
 
 .wrap { flex: 1; overflow: auto; outline: none; }
@@ -152,11 +124,9 @@ tr.row.mark td { color: var(--vscode-gitDecoration-modifiedResourceForeground, #
 /* 영역별 글꼴·크기 (설정 vsmdir.fonts.*). 지정하지 않으면 VS Code 화면 글꼴을 따른다 */
 #toolbar, #toolbar .btn, #toolbar select { font-family: var(--f-toolbar-family, var(--vscode-font-family)); font-size: var(--f-toolbar-size, var(--vscode-font-size)); }
 .addr, .crumb, .path, .popup { font-family: var(--f-pathbar-family, var(--vscode-font-family)); font-size: var(--f-pathbar-size, var(--vscode-font-size)); }
-.tree { font-family: var(--f-tree-family, var(--vscode-font-family)); font-size: var(--f-tree-size, var(--vscode-font-size)); }
 .wrap table { font-family: var(--f-list-family, var(--vscode-font-family)); font-size: var(--f-list-size, var(--vscode-font-size)); }
 .status { font-family: var(--f-status-family, var(--vscode-font-family)); font-size: var(--f-status-size, 12px); }
 /* 글꼴이 커져도 줄이 잘리지 않게 높이는 최소값만 정한다 */
-.trow { height: auto; min-height: 22px; }
 .addr { height: auto; min-height: 26px; }
 
 /* 격자 보이기 (설정 vsmdir.showGrid) */
@@ -168,9 +138,6 @@ tr.vpad td, body.grid tr.vpad td { padding: 0; border: none; }
 
 /* 좁은 패널에서 열 제목이 옆 칸을 덮지 않게 */
 th { overflow: hidden; text-overflow: ellipsis; }
-
-/* 우클릭한 트리 줄 */
-.trow.ctx { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
 /* ---------- 패널 + 미리보기 ---------- */
 #main { flex: 1; display: flex; min-height: 0; }
@@ -226,13 +193,6 @@ body.preview-open .psplit { display: block; flex: none; width: 4px; margin-right
 .filter::placeholder { color: var(--vscode-input-placeholderForeground); }
 @container (max-width: 420px) { .fbox { display: none; } }
 
-/* ---------- 폴더 비교 ---------- */
-td.cmp-only .nm { color: var(--vscode-gitDecoration-untrackedResourceForeground, #73c991); }
-td.cmp-newer .nm { color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d); }
-td.cmp-older .nm { opacity: .6; }
-td.cmp-diff .nm { color: var(--vscode-gitDecoration-conflictingResourceForeground, #e4676b); }
-.status .cmpinfo { margin-left: auto; }
-
 /* ---------- Git 표시 ---------- */
 .name .nm { flex: 0 1 auto; }
 .gbadge { flex: none; margin-left: auto; padding-left: 8px; font-size: 11px; font-weight: 600; }
@@ -242,3 +202,63 @@ td.cmp-diff .nm { color: var(--vscode-gitDecoration-conflictingResourceForegroun
 .git-del { color: var(--vscode-gitDecoration-deletedResourceForeground); }
 .git-conflict { color: var(--vscode-gitDecoration-conflictingResourceForeground); }
 .pane.active .wrap:focus tr.row.cur .name[class*="git-"] { color: inherit; }
+
+/* ---------- 상태 표시줄의 남은 공간 ---------- */
+.status .disk { margin-left: auto; }
+
+/* ---------- 그룹으로 묶기: 묶음 머리줄 (줄 높이는 다른 줄과 같아야 가상 스크롤이 맞음) ---------- */
+tr.ghdr td { font-weight: 600; border-bottom: 1px solid var(--vscode-panel-border); cursor: default; }
+tr.ghdr .codicon { opacity: .7; }
+tr.ghdr .gcount { margin-left: 6px; font-weight: normal; opacity: .6; }
+
+/* ---------- 확장자별 색 (설정 vsmdir.typeColors) ---------- */
+body.typecolors .tc-exe .nm { color: var(--vscode-terminal-ansiGreen, #23d18b); }
+body.typecolors .tc-arc .nm { color: var(--vscode-terminal-ansiMagenta, #d670d6); }
+body.typecolors .tc-img .nm { color: var(--vscode-terminal-ansiCyan, #29b8db); }
+body.typecolors .tc-media .nm { color: var(--vscode-terminal-ansiYellow, #e5e510); }
+body.typecolors .tc-doc .nm { color: var(--vscode-terminal-ansiBlue, #3b8eea); }
+tr.row.mark .name .nm, .pane.active .wrap:focus tr.row.cur .name .nm { color: inherit; }
+
+/* ---------- 목록 안에서 이름 바꾸기 ---------- */
+input.rn {
+  flex: 1; min-width: 60px; height: 18px; box-sizing: border-box; padding: 0 4px; font: inherit; outline: none; user-select: text;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-focusBorder);
+}
+
+/* ---------- 끌어 범위 선택 ---------- */
+/* 목록이 꽉 차도 범위 선택을 시작할 빈 곳이 남게 아래에 여백을 둔다 */
+.wrap table { margin-bottom: 48px; }
+.rubber {
+  position: fixed; z-index: 40; pointer-events: none;
+  background: color-mix(in srgb, var(--vscode-focusBorder) 18%, transparent); border: 1px solid var(--vscode-focusBorder);
+}
+
+/* ---------- 훑어보기 (Quick Look) ---------- */
+#ql { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .45); }
+#ql[hidden] { display: none; }
+.qlbox {
+  width: min(900px, 86vw); height: min(680px, 82vh); display: flex; flex-direction: column; overflow: hidden; border-radius: 10px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .5);
+}
+
+/* ---------- 경로 자동 완성 ---------- */
+.popup.suggest { max-width: 600px; }
+
+/* ---------- 기능키 막대 (Mdir 맨 아랫줄, 설정 vsmdir.showFunctionKeyBar) ---------- */
+#fkeys { display: flex; gap: 2px; padding: 3px 6px; border-top: 1px solid var(--vscode-panel-border); font-size: 12px; }
+#fkeys[hidden] { display: none; }
+.fk {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 2px 4px; border: none; border-radius: 3px;
+  background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; overflow: hidden;
+}
+.fk b { flex: none; padding: 0 4px; border-radius: 3px; font-weight: 600; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.fk span { overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+.fk:hover { background: var(--vscode-toolbar-hoverBackground); }
+.fk.off { cursor: default; opacity: .4; }
+.fk.off:hover { background: none; }
+
+/* ---------- 표시한 항목 배경 (글자색과 같은 계열을 옅게) ---------- */
+tr.row.mark td { background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d) 16%, transparent); }
+tr.row.mark:hover td { background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d) 24%, transparent); }
+tr.row.mark.cur td { background: color-mix(in srgb, var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d) 30%, transparent); }

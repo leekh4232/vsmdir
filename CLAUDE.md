@@ -9,19 +9,24 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 
 | 파일 | 역할 |
 |:--|:--|
-| `extension.js` | 명령 등록, 웹뷰 패널, 파일 작업(복사·이동·삭제·이름 바꾸기·일괄 이름 바꾸기·폴더 크기), 미리보기 데이터, 끌어다 놓기, 설정 감시 |
+| `extension.js` | 명령 등록, 웹뷰 패널, 사이드바 트리 연결, 파일 작업(복사·이동·삭제·이름 바꾸기·일괄 이름 바꾸기·폴더 크기), 미리보기 데이터, 끌어다 놓기, 설정 감시 |
 | `lib/fsops.js` | 목록·하위 폴더·숨김/시스템 속성(Windows는 `dir /a:h`·`/a:s`), 드라이브, OS 클립보드, 폴더 크기 |
 | `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태, 스테이징·되돌리기 대상, 비교 대상 |
 | `lib/icontheme.js` | 현재 파일 아이콘 테마 JSON을 읽어 웹뷰용 CSS 생성 |
+| `lib/tree.js` | 사이드바(활동 막대 `vsmdir-bar`)의 폴더 트리 보기 `vsmdir.tree`. VS Code 기본 트리(`TreeDataProvider`). 제목 줄 버튼으로 `fs`(드라이브·즐겨찾기 묶음)·`ws`(작업 영역 폴더) 전환, 목록 폴더 따라 펼치기(`reveal`), 끌어다 놓기 |
 | `lib/keypresets.js` | 단축키 묶음 `MDIR`·`FINDER`. `vsmdir.keys`는 사용자가 덮어쓴 값만 담음 |
-| `media/main.js` | 웹뷰 본체: 패널·목록 그리기·키 처리·메시지 처리 |
-| `media/nav.js` | 경로 표시줄(드롭다운), 폴더 트리, 끌어다 놓기 |
-| `media/extra.js` | 탭·이동 기록, 필터, 미리보기 창, 폴더 비교, 폴더 크기 표시, Git 표시 |
+| `media/main.js` | 웹뷰 본체: 패널(하나)·목록 그리기·키 처리·메시지 처리 |
+| `media/nav.js` | 경로 표시줄(드롭다운), 끌어다 놓기 |
+| `media/extra.js` | 탭·이동 기록, 필터, 미리보기 창, 폴더 크기 표시, Git 표시 |
+| `media/finder.js` | 목록 안 이름 바꾸기, 훑어보기, 끌어 범위 선택, 경로 자동 완성, 그룹으로 묶기(머리줄 `hdr` 항목), 확장자별 색, 기능키 막대, 남은 공간. 마지막에 `ready`를 보냄 |
 | `media/main.css` | 웹뷰 스타일 |
 
-- 웹뷰 스크립트는 `main.js` → `nav.js` → `extra.js` 순서로 읽는 일반 스크립트이며 전역을 공유함. `nav.js`가 `main.js`의 `vscode`를 쓰므로 순서를 바꾸지 않음
+- 웹뷰 스크립트는 `main.js` → `nav.js` → `extra.js` → `finder.js` 순서로 읽는 일반 스크립트이며 전역을 공유함. `nav.js`가 `main.js`의 `vscode`를 쓰므로 순서를 바꾸지 않음. `ready` 메시지는 모든 스크립트를 읽은 뒤 `finder.js` 끝에서 보냄
+- VSMdir 창(웹뷰 패널)은 여러 개 열 수 있음(새 VSMdir 창). `extension.js`의 `views` Map이 창마다 상태·폴더 감시를 들고, `panel`·`state`는 마지막으로 앞에 있던 창을 가리킴. 창에서 온 메시지에는 그 창으로 답함
+- `p.items`에 그룹 머리줄(`hdr: true`)이 섞일 수 있음. 커서 이동·표시·열기에서 `hdr`를 건너뜀(`skipHdr`)
 - 웹뷰 CSP가 인라인 `style="…"` 속성을 막음. 스타일은 클래스나 `el.style.setProperty`·CSSOM으로 줌
-- 우클릭 메뉴는 `data-vscode-context`(`webviewSection`: `item`·`background`·`treeItem`)와 `package.json`의 `webview/context` 메뉴로 만듦
+- 목록 우클릭 메뉴는 `data-vscode-context`(`webviewSection`: `item`·`background`)와 `package.json`의 `webview/context` 메뉴로 만듦. 트리 우클릭 메뉴는 `view/item/context`(`viewItem`: `folder`·`favorite`·`workspace`, 묶음 마디는 `group`)
+- 듀얼 패널·폴더 비교는 2026-12-03에 사용자 결정으로 뺌. 웹뷰의 `panes` 배열은 길이 1로 남겨 둠
 - 새 동작을 넣을 때는 `package.json`(명령·`vsmdir.keys` 속성·메뉴), `lib/keypresets.js`(두 묶음 모두), `extension.js` 또는 웹뷰의 동작 표를 함께 고침
 
 ## 시험
@@ -43,6 +48,7 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 - 기능·단축키·설정이 바뀌면 README의 표와 소개 페이지 카드를 함께 고침. 단축키 원본은 `lib/keypresets.js`, 설정 원본은 `package.json`의 `contributes.configuration`
 - 바이브 코딩(Claude Code)으로 만든 확장이라는 안내를 README와 소개 페이지에서 빼지 않음
 - 스크린샷에는 실제 사용자 이름·폴더가 보이지 않게 예시 데이터로 꾸민 화면을 씀
+- **커밋 전에 매번 `npm run screenshot`을 실행해 `preview.png`(두 곳)를 다시 찍고 함께 커밋함** (사용자 요청). `scripts/screenshot.mjs`가 예시 데이터로 사이드바 + 실제 웹뷰 스크립트를 Chrome headless로 찍음. 화면 구성이 바뀌면 이 스크립트의 사이드바 흉내 html도 고침
 - README는 PNG만 참조함(vsce가 README 안의 SVG 이미지를 거부함)
 - `docs/**`·`media/readme/**`·`scripts/**`·`CLAUDE.md`·`HISTORY.md`는 `.vscodeignore`로 VSIX에서 빠짐
 

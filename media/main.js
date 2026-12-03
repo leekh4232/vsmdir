@@ -2,15 +2,16 @@
 const vscode = acquireVsCodeApi();
 const $ = (s, el = document) => el.querySelector(s);
 
-let layout = 'single', active = 0, sep = '\\', platform = 'win32';
+let active = 0, sep = '\\', platform = 'win32';
 let showHidden = false, showSystem = false;
 // 숨김·시스템 항목은 설정에서 켠 경우에만 보인다 (둘 다인 항목은 둘 다 켜야 보임)
 const shown = e => (!e.hidden || showHidden) && (!e.system || showSystem);
-const panes = [0, 1].map(i => ({
+// 패널은 하나. 폴더 트리는 사이드바(확장의 lib/tree.js)에 있다
+const panes = [0].map(i => ({
   i, el: null, data: null, items: [], cur: 0, marked: new Set(), sortKey: 'name', asc: true,
-  tabs: [], tab: 0, filter: '', cmp: null, git: null,     // 탭·필터·비교·Git 표시 (extra.js)
+  tabs: [], tab: 0, filter: '', git: null,     // 탭·필터·Git 표시 (extra.js)
 }));
-const visible = () => (layout === 'dual' ? panes : [panes[0]]);
+const visible = () => panes;
 
 // ---------------------------------------------------------------- 도구 모음
 const BUTTONS = [
@@ -20,9 +21,8 @@ const BUTTONS = [
   ['rename', 'edit', '이름'], ['mkdir', 'new-folder', '새 폴더'], ['|'],
   ['compress', 'file-zip', '압축'], ['extract', 'package', '풀기'], ['|'],
   ['find', 'search', '찾기'], ['mcd', 'list-tree', 'MCD'], ['qcd', 'bookmark', 'QCD'],
-  ['menu', 'menu', '메뉴'], ['|'], ['compare', 'diff', '비교'], ['togglePreview', 'open-preview', '미리보기'], ['|'],
+  ['menu', 'menu', '메뉴'], ['|'], ['togglePreview', 'open-preview', '미리보기'], ['|'],
   ['toggleHidden', 'eye', '숨김'], ['toggleSystem', 'shield', '시스템'],
-  ['toggleLayout', 'split-horizontal', '', '단일·듀얼 패널 전환'],
 ];
 
 function buildToolbar() {
@@ -51,7 +51,7 @@ function buildPanes() {
     el.innerHTML = `
       <div class="tabs one"></div>
       <div class="pathbar">
-        <button class="ibtn btn-tree" title="폴더 트리 열기·닫기"><i class="codicon codicon-layout-sidebar-left"></i></button>
+        <button class="ibtn btn-tree" title="폴더 트리(사이드바) 열기·닫기"><i class="codicon codicon-layout-sidebar-left"></i></button>
         <button class="ibtn btn-back" title="뒤로"><i class="codicon codicon-arrow-left"></i></button>
         <button class="ibtn btn-fwd" title="앞으로"><i class="codicon codicon-arrow-right"></i></button>
         <button class="ibtn btn-up" title="상위 폴더"><i class="codicon codicon-arrow-up"></i></button>
@@ -59,19 +59,17 @@ function buildPanes() {
         <div class="fbox"><i class="codicon codicon-filter"></i><input class="filter" placeholder="필터 (*.py)" spellcheck="false"></div>
       </div>
       <div class="body">
-        <div class="tree" tabindex="0"></div><div class="splitter"></div>
         <div class="wrap" tabindex="0" data-vscode-context='{"webviewSection":"background","preventDefaultContextMenuItems":true}'>
           <table><thead><tr></tr></thead><tbody></tbody></table>
         </div>
       </div>
-      <div class="status"><span class="count"></span><span class="marked"></span><span class="cmpinfo"></span></div>`;
+      <div class="status"><span class="count"></span><span class="marked"></span><span class="disk"></span></div>`;
     box.appendChild(el);
     p.el = el;
     wirePane(p);
     renderHead(p);
-    renderTree(p);
     renderTabs(p);
-    if (p.data) { build(p); render(p); renderCrumbs(p); revealInTree(p); updateNavButtons(p); }
+    if (p.data) { build(p); render(p); renderCrumbs(p); updateNavButtons(p); }
   }
   if (active >= visible().length) active = 0;
   markActive();
@@ -81,21 +79,21 @@ function wirePane(p) {
   const el = p.el, wrap = $('.wrap', el), body = $('tbody', el);
   el.addEventListener('mousedown', () => setActive(p.i), true);
   wireCrumbs(p);
-  wireTree(p);
   wireDnd(p);
   wireExtra(p);
+  wireFinder(p);
   new ResizeObserver(() => fitCrumbs(p)).observe($('.addr', el));
   wireHead(p);
   body.addEventListener('click', e => {
-    const tr = e.target.closest('tr');
+    const tr = e.target.closest('tr.row');
     if (!tr) return;
     const i = +tr.dataset.i;
     if (e.ctrlKey || e.metaKey) toggleMark(p, i);
-    else if (e.shiftKey) { for (let k = Math.min(p.cur, i); k <= Math.max(p.cur, i); k++) if (!p.items[k].up) p.marked.add(k); }
+    else if (e.shiftKey) { for (let k = Math.min(p.cur, i); k <= Math.max(p.cur, i); k++) if (!p.items[k].up && !p.items[k].hdr) p.marked.add(k); }
     else p.marked.clear();
     move(p, i);
   });
-  body.addEventListener('dblclick', e => { const tr = e.target.closest('tr'); if (tr) enter(p, +tr.dataset.i); });
+  body.addEventListener('dblclick', e => { const tr = e.target.closest('tr.row'); if (tr) enter(p, +tr.dataset.i); });
   // 우클릭: 탐색기처럼 누른 항목으로 커서를 옮기고, 표시한 항목 밖이면 표시를 푼다. 메뉴는 VS Code가 띄운다
   wrap.addEventListener('contextmenu', e => {
     setActive(p.i);
@@ -131,7 +129,6 @@ function setActive(i) {
 }
 function markActive() {
   visible().forEach(p => p.el.classList.toggle('active', p.i === active));
-  $('[data-act="toggleLayout"]')?.classList.toggle('on', layout === 'dual');
   $('[data-act="toggleHidden"]')?.classList.toggle('on', showHidden);
   $('[data-act="toggleSystem"]')?.classList.toggle('on', showSystem);
 }
@@ -210,6 +207,8 @@ function iconHtml(name, isDir, open, fallback) {
 function applyLook(l) {
   if (!l) return;
   document.body.classList.toggle('grid', !!l.grid);
+  document.body.classList.toggle('typecolors', l.typeColors !== false);
+  renderFkeys(l.fkeys, l.fkeyBar !== false);
   const root = document.documentElement.style;
   for (const [area, f] of Object.entries(l.fonts || {})) {
     f.family ? root.setProperty(`--f-${area}-family`, f.family) : root.removeProperty(`--f-${area}-family`);
@@ -231,17 +230,20 @@ function build(p) {
     return (p.asc ? 1 : -1) * (r || a.name.localeCompare(b.name, 'ko', { sensitivity: 'base', numeric: true }));
   });
   p.items = d.parent ? [{ name: '..', isDir: true, up: true, path: d.parent }] : [];
-  for (const e of list) p.items.push({ ...e, path: join(d.path, e.name) });
+  for (const e of groupItems(list)) p.items.push(e.hdr ? e : { ...e, path: join(d.path, e.name) });
   renderHead(p);
 }
 
 function rowHtml(p, i) {
   const e = p.items[i];
+  if (e.hdr) return hdrHtml(e, i);
   const ctx = esc(JSON.stringify({ webviewSection: 'item', isDir: !!e.isDir && !e.up, isArchive: !e.isDir && ARCH.includes(e.name.split('.').pop().toLowerCase()), hasGit: !!gitOf(p, e), preventDefaultContextMenuItems: true }));
-  const g = gitOf(p, e), c = p.cmp?.get(nkey(e.name));
-  return `<tr class="row${i === p.cur ? ' cur' : ''}${p.marked.has(i) ? ' mark' : ''}${e.hidden || e.system ? ' hid' : ''}" data-i="${i}" draggable="${!e.up}" data-vscode-context="${ctx}">`
+  const g = gitOf(p, e);
+  // .gitignore 에 걸린 항목은 VS Code 탐색기처럼 흐리게. 확장자별 색은 Git 색이 없을 때만
+  const ign = !e.up && p.ignored?.has(nkey(e.name)), tc = !g && typeColorOf(e);
+  return `<tr class="row${i === p.cur ? ' cur' : ''}${p.marked.has(i) ? ' mark' : ''}${e.hidden || e.system || ign ? ' hid' : ''}" data-i="${i}" draggable="${!e.up}" data-vscode-context="${ctx}">`
     + shownCols().map(({ k }) => k !== 'name' ? `<td class="c-${k} dim">${e.up ? '' : esc(String(COLS[k].cell(e)))}</td>`
-      : `<td class="c-name${c ? ' cmp-' + c : ''}"><span class="name${g ? ' git-' + GIT_CLS[g.c] : ''}">${e.up ? '<i class="codicon codicon-arrow-up"></i>' : iconHtml(e.name, e.isDir, false, icon(e))}<span class="nm">${esc(e.name)}</span>`
+      : `<td class="c-name"><span class="name${g ? ' git-' + GIT_CLS[g.c] : ''}${tc ? ' tc-' + tc : ''}">${e.up ? '<i class="codicon codicon-arrow-up"></i>' : iconHtml(e.name, e.isDir, false, icon(e))}<span class="nm">${esc(e.name)}</span>`
       + `${g ? `<span class="gbadge">${g.dir ? '●' : g.c}</span>` : ''}</span></td>`).join('')
     + '<td class="c-fill"></td></tr>';
 }
@@ -252,7 +254,7 @@ function rowHtml(p, i) {
 const VS_PAD = 40;
 let rowH = 22;
 function drawRows(p, force) {
-  if (!p.el || !p.data) return;
+  if (!p.el || !p.data || p.renaming) return;      // 이름 바꾸는 입력칸이 사라지지 않게
   const wrap = $('.wrap', p.el), body = $('tbody', p.el), n = p.items.length;
   const headH = $('thead', p.el).offsetHeight;
   const first = Math.min(n, Math.floor(Math.max(0, wrap.scrollTop) / rowH));   // 필터로 항목이 줄면 scrollTop 이 범위를 넘을 수 있음
@@ -285,9 +287,10 @@ function render(p) {
   if (!p.el || !p.data) return;
   drawRows(p, true);
   const vis = p.data.entries.filter(shown), nd = vis.filter(e => e.isDir).length, off = p.data.entries.length - vis.length;
-  const shownN = p.items.filter(e => !e.up).length;
+  const shownN = p.items.filter(e => !e.up && !e.hdr).length;
   $('.count', p.el).textContent = (p.filter ? `필터 '${p.filter}' · ${shownN}개 일치 / ` : '')
     + `폴더 ${nd}개 · 파일 ${vis.length - nd}개` + (off ? ` · 숨긴 항목 ${off}개` : '');
+  showDisk(p);
   paint(p);
 }
 
@@ -295,6 +298,7 @@ function render(p) {
 // 줄을 다시 만들면 더블클릭의 두 클릭이 서로 다른 요소에 떨어져 더블클릭이 인식되지 않는다
 function paint(p) {
   if (!p.el || !p.data) return;
+  if (p.items[p.cur]?.hdr) p.cur = skipHdr(p, p.cur);
   revealRow(p, p.cur);
   for (const tr of $('tbody', p.el).children) {
     if (!tr.classList.contains('row')) continue;
@@ -302,14 +306,16 @@ function paint(p) {
     tr.classList.toggle('cur', i === p.cur);
     tr.classList.toggle('mark', p.marked.has(i));
   }
-  const sz = [...p.marked].reduce((s, i) => s + (p.items[i].isDir ? 0 : p.items[i].size), 0);
-  $('.marked', p.el).textContent = p.marked.size ? `${p.marked.size}개 표시됨 (${Math.ceil(sz / 1024).toLocaleString()} KB)` : '';
+  // 표시한 항목의 크기 합계 (폴더는 크기를 계산한 경우만 더한다)
+  const its = [...p.marked].map(i => p.items[i]).filter(Boolean);
+  const sz = its.reduce((s, e) => s + (e.isDir ? (e.sized ? e.size : 0) : e.size), 0);
+  $('.marked', p.el).textContent = its.length ? `${its.length}개 표시됨 · ${fmtBytes(sz)}${its.some(e => e.isDir && !e.sized) ? ' + 폴더' : ''}` : '';
   sendState();
-  if (p.i === active) schedulePreview();
+  if (p.i === active) { schedulePreview(); updateQuickLook(p); }
 }
 
 // ---------------------------------------------------------------- 열
-// 열 너비·순서·표시 여부는 두 패널이 함께 쓰고, 확장의 globalState('columns')에 저장해 다시 열어도 유지된다
+// 열 너비·순서·표시 여부는 확장의 globalState('columns')에 저장해 다시 열어도 유지된다
 const extOf = e => (!e.isDir && e.name.includes('.') ? e.name.split('.').pop().toLowerCase() : '');
 const attrOf = e => (e.ro ? 'R' : '') + (e.hidden ? 'H' : '') + (e.system ? 'S' : '');
 const COLS = {
@@ -426,23 +432,32 @@ function wireHead(p) {
   });
 }
 
-function move(p, i) { p.cur = Math.max(0, Math.min(p.items.length - 1, i)); paint(p); }
-function toggleMark(p, i) { if (p.items[i] && !p.items[i].up) p.marked.has(i) ? p.marked.delete(i) : p.marked.add(i); }
-function sortBy(p, k) { p.asc = p.sortKey === k ? !p.asc : true; p.sortKey = k; const name = p.items[p.cur]?.name; build(p); p.cur = Math.max(0, p.items.findIndex(e => e.name === name)); render(p); }
+function move(p, i) { p.cur = skipHdr(p, i, i < p.cur ? -1 : 1); paint(p); }
+function toggleMark(p, i) { const e = p.items[i]; if (e && !e.up && !e.hdr) p.marked.has(i) ? p.marked.delete(i) : p.marked.add(i); }
+// 정렬은 폴더마다 기억한다 (Finder). 기억이 없는 폴더는 이름순
+function sortBy(p, k, asc) {
+  p.asc = asc ?? (p.sortKey === k ? !p.asc : true); p.sortKey = k;
+  const name = p.items[p.cur]?.name;
+  build(p); p.cur = Math.max(0, p.items.findIndex(e => !e.hdr && e.name === name)); render(p);
+  if (p.data) vscode.postMessage({ type: 'folderSort', path: p.data.path, key: k, asc: p.asc });
+}
 
-function go(p, path, focusName) { vscode.postMessage({ type: 'list', pane: p.i, path, focusName }); }
+// noFocus: 목록에 포커스를 주지 않는다 (사이드바 트리에서 고른 경우. 웹뷰가 포커스를 가져가면 키 입력이 목록으로 온다)
+function go(p, path, focusName, noFocus) { if (p.renaming) p.renaming.blur(); vscode.postMessage({ type: 'list', pane: p.i, path, focusName, noFocus }); }
 function goUp(p) { if (p.data?.parent) go(p, p.data.parent, p.data.path); }
-function refreshAll(focus) {
+// noFocus: 다른 프로그램이 파일을 바꿔 저절로 새로 고칠 때. 포커스를 목록으로 가져오지 않는다
+function refreshAll(focus, noFocus) {
   for (const p of visible()) {
     if (!p.data) continue;
+    if (p.renaming) { p.pendingRefresh = true; continue; }
     const name = focus && focus.pane === p.i ? focus.name : p.items[p.cur]?.name;
-    go(p, p.data.path, name);
+    go(p, p.data.path, name, noFocus);
   }
 }
 
 function enter(p, i = p.cur) {
   const e = p.items[i];
-  if (!e) return;
+  if (!e || e.hdr) return;
   if (e.up) return goUp(p);
   if (e.isDir && !(platform === 'darwin' && e.name.endsWith('.app'))) return go(p, e.path);
   vscode.postMessage({ type: 'openFile', path: e.path });
@@ -512,16 +527,16 @@ function runAction(p, action) {
   else if (action === 'parent') goUp(p);
   else if (action === 'mark') { toggleMark(p, p.cur); move(p, p.cur + 1); }
   else if (action === 'clearMarks') { p.marked.clear(); paint(p); }
-  else if (action === 'selectAll') { p.items.forEach((e, i) => !e.up && p.marked.add(i)); paint(p); }
+  else if (action === 'selectAll') { p.items.forEach((e, i) => !e.up && !e.hdr && p.marked.add(i)); paint(p); }
+  else if (FINDER_ACTIONS[action]) FINDER_ACTIONS[action](p);
   else if (action === 'editPath') editPath(p);
-  else if (action === 'toggleTree') toggleTree(p);
-  else if (runExtra(p, action)) { /* 뒤로·탭·필터·미리보기·비교 (extra.js) */ }
-  else if (action === 'switchPane') { if (layout === 'dual') { const o = panes[1 - p.i]; setActive(o.i); $('.wrap', o.el).focus(); } }
+  else if (runExtra(p, action)) { /* 뒤로·탭·필터·미리보기 (extra.js) */ }
   else { sendState(true); vscode.postMessage({ type: 'action', name: action }); }
 }
 
 let typed = '', typedAt = 0, altUsed = false;
 function onKey(p, e) {
+  if (ql && e.key === 'Escape') { closeQuickLook(); e.preventDefault(); e.stopPropagation(); return; }
   const action = keymap.get(sig(e.ctrlKey, e.altKey, e.shiftKey, e.metaKey, keyName(e)));
   if (action) {
     if (e.altKey) altUsed = true;
@@ -534,8 +549,8 @@ function onKey(p, e) {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   // Shift+↑↓: 지나가는 항목을 표시(선택)에 더한다 (탐색기·Finder와 같음)
   if (e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) {
-    const next = Math.max(0, Math.min(p.items.length - 1, p.cur + (k === 'ArrowDown' ? 1 : -1)));
-    for (const i of [p.cur, next]) if (!p.items[i].up) p.marked.add(i);
+    const next = skipHdr(p, p.cur + (k === 'ArrowDown' ? 1 : -1), k === 'ArrowDown' ? 1 : -1);
+    for (const i of [p.cur, next]) if (!p.items[i].up && !p.items[i].hdr) p.marked.add(i);
     move(p, next);
   } else if (k === 'ArrowDown') move(p, p.cur + 1);
   else if (k === 'ArrowUp') move(p, p.cur - 1);
@@ -580,26 +595,31 @@ function sendState(now) {
 // ---------------------------------------------------------------- 확장에서 오는 메시지
 window.addEventListener('message', ({ data: m }) => {
   if (m.type === 'init') {
-    layout = m.layout; sep = m.sep; platform = m.platform; pdfBase = m.pdfjs;
-    showHidden = m.showHidden; showSystem = m.showSystem; treeRoots = m.roots;
+    sep = m.sep; platform = m.platform; pdfBase = m.pdfjs;
+    showHidden = m.showHidden; showSystem = m.showSystem;
     setIconTheme(m.iconTheme);
     applyLook(m.look);
     if (platform !== 'win32') $('[data-act="toggleSystem"]')?.remove();   // 시스템 속성은 Windows에만 있다
     setKeys(m.keys);
     setCols(m.columns);
-    $('#drive').innerHTML = m.drives.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    groupMode = m.groupBy || 'none';
+    setDrives(m.drives);
     panes.forEach((p, i) => initTabs(p, m.tabs?.[i], m.paths[i]));
     buildPanes();
     wirePreview();
     setPreviewOpen(ui.preview.open);
-    m.paths.forEach((path, i) => go(panes[i], path, i === 0 ? m.focus : undefined));   // focus: '편집 중인 파일 위치'로 열었을 때
+    go(panes[0], m.paths[0], m.focus, m.noFocus);   // focus: '편집 중인 파일 위치'로 열었을 때
   } else if (m.type === 'list') {
     const p = panes[m.pane];
     const prev = p.data && p.data.path;
     const same = prev && prev.toLowerCase() === m.path.toLowerCase();
     p.data = m;
     p.git = m.git || null;
-    if (!same) p.marked.clear();
+    if (!same) {
+      p.marked.clear();
+      p.ignored = null;
+      p.sortKey = m.sort?.k || 'name'; p.asc = m.sort ? !!m.sort.asc : true;
+    }
     // 다른 폴더로 갔거나, 뒤로·탭 전환처럼 같은 폴더를 다시 연 경우에도 기록·탭을 맞춘다
     if (!same || p.histNav) onNavigated(p, m.path);
     else { const keep = new Set([...p.marked].map(i => p.items[i]?.name)); p.marked.clear(); p.__keep = keep; }
@@ -607,34 +627,34 @@ window.addEventListener('message', ({ data: m }) => {
     build(p);
     if (p.__keep) { p.items.forEach((e, i) => p.__keep.has(e.name) && p.marked.add(i)); delete p.__keep; }
     // 상위 폴더로 올라가면 방금 있던 폴더에 커서를 둔다 (Mdir 동작)
-    let idx = m.focusName ? p.items.findIndex(e => e.name === m.focusName || e.path === m.focusName) : -1;
+    let idx = m.focusName ? p.items.findIndex(e => !e.hdr && (e.name === m.focusName || e.path === m.focusName)) : -1;
     if (idx < 0 && same) idx = Math.min(p.cur, p.items.length - 1);
-    p.cur = Math.max(0, idx);
+    p.cur = skipHdr(p, Math.max(0, idx));
     renderCrumbs(p);
-    revealInTree(p);
     const drive = [...$('#drive').options].find(o => m.path.toLowerCase().startsWith(o.value.toLowerCase()) && o.value !== '/');
     if (p.i === active && drive) $('#drive').value = drive.value;
     render(p);
     updateNavButtons(p);
-    if (p.i === active && !document.activeElement?.closest('input, .tree, .popup')) focusPane();
+    if (p.i === active && !m.noFocus && !document.activeElement?.closest('input, .popup')) focusPane();
   } else if (m.type === 'keys') {
     setKeys(m.keys);
   } else if (m.type === 'go') {
-    go(panes[m.pane], m.path, m.focusName);
+    go(panes[m.pane], m.path, m.focusName, m.noFocus);
   } else if (m.type === 'refresh') {
-    refreshAll(m.focus);
+    refreshAll(m.focus, m.noFocus);
+  } else if (m.type === 'inlineRename') {
+    inlineRename(panes[active], m.path);
+  } else if (m.type === 'ignored') {
+    const p = panes[m.pane];
+    if (p.data && samePath(p.data.path, m.path)) { p.ignored = new Set(m.names); drawRows(p, true); }
+  } else if (m.type === 'groupBy') {
+    setGroupMode(m.mode);
+  } else if (m.type === 'focusList') {
+    focusPane();
   } else if (m.type === 'enter') {
     enter(panes[m.pane]);
   } else if (m.type === 'sort') {
-    const p = panes[active];
-    p.sortKey = m.key; p.asc = true; build(p); render(p);
-  } else if (m.type === 'layout') {
-    layout = m.layout;
-    // 듀얼로 바꾸면 새로 생기는 오른쪽 패널은 왼쪽과 같은 폴더를 연다
-    if (layout === 'dual' && panes[0].data) panes[1].data = null;
-    buildPanes();
-    if (layout === 'dual' && panes[0].data) go(panes[1], panes[0].data.path, panes[0].items[panes[0].cur]?.name);
-    focusPane();
+    sortBy(panes[active], m.key, true);
   } else if (m.type === 'view') {
     showHidden = m.showHidden; showSystem = m.showSystem;
     markActive();
@@ -643,19 +663,14 @@ window.addEventListener('message', ({ data: m }) => {
       const name = p.items[p.cur]?.name;
       p.marked.clear(); build(p);
       p.cur = Math.max(0, p.items.findIndex(e => e.name === name));
-      render(p); renderTree(p);
+      render(p);
     }
   } else if (m.type === 'iconTheme') {
     setIconTheme(m.theme);
-    for (const p of visible()) { render(p); renderTree(p); }
+    for (const p of visible()) render(p);
   } else if (m.type === 'look') {
     applyLook(m);
     for (const p of visible()) fitCrumbs(p);
-  } else if (m.type === 'roots') {
-    // 즐겨찾기가 바뀌면 트리를 새로 만든다
-    treeRoots = m.roots;
-    for (const p of panes) p.tree = null;
-    for (const p of visible()) { renderTree(p); revealInTree(p); }
   } else if (m.type === 'local') {
     runAction(panes[active], m.name);
   } else if (m.type === 'subdirs') {
@@ -675,4 +690,4 @@ window.addEventListener('message', ({ data: m }) => {
 });
 
 buildToolbar();
-vscode.postMessage({ type: 'ready' });
+// 'ready' 는 마지막 스크립트(finder.js)가 보낸다

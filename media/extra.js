@@ -1,4 +1,4 @@
-// VSMdir 웹뷰: 이동 기록(뒤로·앞으로), 탭, 목록 필터, 미리보기, 폴더 비교, 폴더 크기, Git 표시
+// VSMdir 웹뷰: 이동 기록(뒤로·앞으로), 탭, 목록 필터, 미리보기, 폴더 크기, Git 표시
 // main.js·nav.js 의 전역(panes, go, render, samePath, ui …)을 쓴다
 
 const nkey = n => (platform === 'linux' ? n : n.toLowerCase());
@@ -28,9 +28,8 @@ function onNavigated(p, newPath) {
     t.hpos = t.hist.length - 1;
   }
   t.path = newPath;
-  // 다른 폴더로 가면 필터와 비교 표시는 푼다
+  // 다른 폴더로 가면 필터는 푼다
   if (p.filter) { p.filter = ''; const f = p.el && $('.filter', p.el); if (f) f.value = ''; }
-  if (panes.some(x => x.cmp)) clearCompare(p);
   renderTabs(p);
   updateNavButtons(p);
 }
@@ -141,9 +140,11 @@ function schedulePreview() {
   }, 120);
 }
 const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+// 미리보기 창(id = pvId)과 훑어보기(id = ql.id, finder.js)가 같은 응답을 쓴다
+const livePreview = m => m.id === pvId || (ql && m.id === ql.id);
 function onPreview(m) {
-  if (m.id !== pvId) return;
-  const box = $('#preview');
+  if (!livePreview(m)) return;
+  const box = m.id === pvId ? $('#preview') : $('#ql .qlbox');
   const head = `<div class="pvhead">${iconHtml(m.name || '', !!m.isDir, false)}<span>${esc(m.name || '')}</span></div>`;
   let body = '';
   if (m.kind === 'image') body = `<div class="pvimg"><img src="${esc(m.uri)}" alt=""></div>`;
@@ -178,7 +179,7 @@ async function renderPdf(m, box) {
     try {
       const n = Math.min(doc.numPages, PDF_PAGES);
       meta.textContent += ` · ${doc.numPages}쪽${doc.numPages > n ? ` · 앞 ${n}쪽만 표시` : ''}`;
-      for (let i = 1; i <= n && m.id === pvId; i++) {
+      for (let i = 1; i <= n && livePreview(m); i++) {
         const page = await doc.getPage(i);
         const base = page.getViewport({ scale: 1 });
         const vp = page.getViewport({ scale: Math.max(0.1, (host.clientWidth - 16) / base.width) * devicePixelRatio });
@@ -190,7 +191,7 @@ async function renderPdf(m, box) {
       }
     } finally { task.destroy(); }
   } catch (e) {
-    if (m.id === pvId) host.innerHTML = `<div class="pvinfo err">PDF를 표시하지 못했습니다: ${esc(e.message || String(e))}</div>`;
+    if (livePreview(m)) host.innerHTML = `<div class="pvinfo err">PDF를 표시하지 못했습니다: ${esc(e.message || String(e))}</div>`;
   }
 }
 function wirePreview() {
@@ -206,53 +207,6 @@ function wirePreview() {
     document.addEventListener('mouseup', onUp);
   });
   $('#preview').dataset.vscodeContext = '{"preventDefaultContextMenuItems":true}';
-}
-
-// ---------------------------------------------------------------- 폴더 비교 (듀얼)
-// 한쪽에만 있는 항목, 더 최신인 파일을 색으로 표시하고 표시(선택)해 둔다. 그대로 복사하면 맞춰진다
-function compare() {
-  if (layout !== 'dual' || !panes[0].data || !panes[1].data) {
-    const p = panes[active];
-    if (p.el) $('.cmpinfo', p.el).textContent = '폴더 비교는 듀얼 화면에서 쓸 수 있습니다';
-    return;
-  }
-  if (panes.some(x => x.cmp)) return clearCompare();
-  const idx = p => new Map(p.items.filter(e => !e.up).map(e => [nkey(e.name), e]));
-  const [ia, ib] = panes.map(idx);
-  const diff = (p, other) => {
-    const m = new Map();
-    for (const e of p.items) {
-      if (e.up) continue;
-      const o = other.get(nkey(e.name));
-      let c = null;
-      if (!o) c = 'only';
-      else if (e.isDir !== o.isDir) c = 'diff';
-      else if (!e.isDir) {
-        const d = e.mtime - o.mtime;
-        if (Math.abs(d) > 2000) c = d > 0 ? 'newer' : 'older';
-        else if (e.size !== o.size) c = 'diff';
-      }
-      if (c) m.set(nkey(e.name), c);
-    }
-    return m;
-  };
-  panes[0].cmp = diff(panes[0], ib);
-  panes[1].cmp = diff(panes[1], ia);
-  for (const p of panes) {
-    p.marked.clear();
-    p.items.forEach((e, i) => { const c = p.cmp.get(nkey(e.name)); if (c === 'only' || c === 'newer') p.marked.add(i); });
-    const cnt = k => [...p.cmp.values()].filter(v => v === k).length;
-    const parts = [['only', '한쪽에만'], ['newer', '더 최신'], ['older', '더 오래됨'], ['diff', '다름']].filter(([k]) => cnt(k)).map(([k, l]) => `${l} ${cnt(k)}`);
-    $('.cmpinfo', p.el).textContent = parts.length ? '비교: ' + parts.join(' · ') : '비교: 같음';
-    render(p);
-  }
-}
-function clearCompare() {
-  for (const p of panes) {
-    if (!p.cmp) continue;
-    p.cmp = null;
-    if (p.el) { $('.cmpinfo', p.el).textContent = ''; if (p.data) render(p); }
-  }
 }
 
 // ---------------------------------------------------------------- 폴더 크기
@@ -279,7 +233,6 @@ const EXTRA_ACTIONS = {
   openInNewTab: p => { const e = p.items[p.cur]; newTab(p, e && e.isDir && !e.up ? e.path : p.data?.path); },
   filter: p => { const f = $('.filter', p.el); f.focus(); f.select(); },
   togglePreview: () => setPreviewOpen(!ui.preview.open),
-  compare,
 };
 function runExtra(p, action) {
   const fn = EXTRA_ACTIONS[action];

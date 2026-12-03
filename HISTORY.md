@@ -2,6 +2,114 @@
 
 AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
+## 2026-12-03 사용자 확인 반영: 범위 선택은 빈 곳에서만
+
+- 사용자 확인: 범위 선택이 파일 끌기와 헷갈림. Tab 오가기와 자동 새로 고침은 잘 됨. 새 VSMdir 창은 여는 방법을 몰라 확인 못 함
+- 범위 선택을 Finder 목록 보기처럼 줄이 없는 빈 곳에서만 시작하게 바꿈. 줄 위에서 끌면 어느 칸이든 파일 끌기
+- 목록이 꽉 차도 빈 곳이 남게 표 아래에 48px 여백(`.wrap table { margin-bottom }`)
+- 웹뷰 시험 31항목 통과
+- 사용자 요청: 표시한(범위 선택한) 항목의 배경색을 다르게. `tr.row.mark td`에 표시 글자색(`gitDecoration-modifiedResourceForeground`)을 16% 섞은 배경, 마우스를 올리면 24%, 커서 줄은 30%. 목록에 포커스가 있을 때 커서 줄은 VS Code 선택 색이 우선함
+- 남은 일: 새 VSMdir 창(`F12` 메뉴·목록 빈 곳 우클릭·명령 팔레트·Finder 묶음 `Mod+N`) 사용자 확인
+
+## 2026-12-03 Finder·탐색기·Mdir 경험 18종과 복사·이동 대상에 트리 폴더
+
+- 사용자 요청: Finder·Windows 탐색기 경험을 VS Code 안으로 가져오고 Mdir 경험도 함께 넣음. 21개 제안을 팝업 선택 화면으로 보여 주고 18개를 채택받음(채택 안 함: Finder 태그 색, 아이콘 보기, 열 보기)
+- 목록 → 사이드바 트리 끌어다 놓기 대안: 복사·이동 대상 고르기(`pickFolder`) 맨 위에 `사이드바 트리에서 고른 폴더`
+- 창 여러 개(새 VSMdir 창, `ViewColumn.Beside`): `extension.js`의 `views` Map이 창마다 상태·감시를 들고 `panel`·`state`는 마지막으로 앞에 있던 창. `onMessage(p, m)`은 보낸 창으로 답함. 탭 제목은 폴더 이름. 설정·아이콘 테마·Git 변경은 모든 창에 보냄
+- 자동 새로 고침: 창마다 보고 있는 폴더 하나를 `fs.watch`로 감시해 `refresh`(`noFocus`). 폴더가 생기거나 없어지면 1초 뒤 사이드바 트리 다시 그림. 이름 바꾸는 중이면 새로 고침을 미룸
+- 실행 취소(`undo`): 이동·이름 바꾸기·일괄 이름 바꾸기·새 폴더·새 파일·복사·압축을 기록(최근 50개, 메모리에만). 복사·새 항목은 휴지통으로, 이동은 되돌려 옮김. 덮어쓰기·합치기, 삭제, 압축 풀기는 되돌리지 않고 안내만 함. `ops.transfer`에 `log` 인자를 더함
+  - 키: Finder `Mod+Z`, Mdir은 Mac `Mod+Z`·Windows `Alt+Backspace`(Windows Mdir의 `Ctrl+Z`가 속성 바꾸기라서)
+- 목록 안 이름 바꾸기: 하나만 고르면 `inlineRename` 메시지 → 웹뷰가 이름 칸을 입력칸으로 바꿈(확장자 앞까지 선택). Enter·다른 곳 누르기는 확정(`renameTo`), Esc 취소. 여러 개면 예전처럼 입력 상자
+- 훑어보기(`quickLook`): 미리보기 응답을 목록 위 큰 창(`#ql`)에 그림. 미리보기 창 id(양수)와 겹치지 않게 음수 id. Finder 묶음 `Space`·`Mod+Y`(예전 `view` 키를 옮김), Mdir 묶음 `Alt+Q`
+- 끌어 범위 선택: 빈 곳이나 이름 밖 칸에서 mousedown → 사각형. 이름을 잡으면 예전처럼 파일 끌기. Cmd/Ctrl은 더하기. 빈 곳 클릭은 표시 해제
+- 상태 표시줄: 표시 크기를 KB·MB·GB로, 오른쪽에 남은 공간(`fs.statfs`). 드라이브 선택 상자에도 남은 공간
+- 폴더별 정렬 기억(`folderSort`, 300개), 기억 없는 폴더는 이름순. 사이드바 fs 보기에 `최근 폴더` 묶음(10개, 묶음만 다시 그림). 묶음 순서는 즐겨찾기 → 최근 폴더 → 드라이브(목록 폴더를 찾을 때는 드라이브가 먼저, 최근 폴더는 찾지 않음)
+- 경로 입력 자동 완성: 입력하면 하위 폴더 제안, ↑↓ 고르기, Tab 채우기, Esc 닫기
+- 그룹으로 묶기(`groupBy`, 모든 창 공통·기억): 종류 · 수정한 날짜(오늘·어제·지난 7일·지난 30일·올해·그 이전). 머리줄은 `p.items`의 `hdr` 항목이며 커서·표시가 건너뜀
+- 다른 앱으로 열기: Mac은 JXA(`NSWorkspace.URLsForApplicationsToOpenURL`, macOS 12 이상)로 앱 목록 + 찾아보기, Windows는 `rundll32 shell32.dll,OpenAs_RunDLL`
+- VS Code 탐색기에서 보기(`revealInExplorer`, 작업 영역 안만), `.gitignore` 항목 흐리게(`repo.checkIgnore`, 3000개까지)
+- Tab: 목록 → 사이드바 트리(`focusTree`), 트리 → 목록(`vsmdir.focusList`, keybinding `focusedView == vsmdir.tree`)
+- Mdir 화면: 기능키 막대(`#fkeys`, 설정 `vsmdir.showFunctionKeyBar`), 확장자별 색(실행·압축·이미지·영상소리·문서, 터미널 ANSI 색, `vsmdir.typeColors`, Git 색이 있으면 Git 우선)
+- 웹뷰 새 파일 `media/finder.js`. `ready`를 마지막 스크립트 끝에서 보내도록 옮김(스크립트를 다 읽기 전에 `init`이 오던 위험 제거)
+- 시험: 웹뷰 흉내 html + Chrome headless 29항목, 가짜 vscode 모듈로 확장 21항목, Mac 앱 목록·최근 폴더 묶음 확인. 모두 통과
+- 남은 일: 실제 VS Code에서 (1) 범위 선택이 파일 끌기와 헷갈리지 않는지 (2) 훑어보기 `Space`(Finder 묶음) (3) 트리에서 Tab으로 목록 복귀 (4) 새 창 두 개를 오갈 때 사이드바 트리가 앞 창을 따라가는지 (5) Windows `Alt+Backspace`·연결 프로그램 창 (6) 폴더 감시가 큰 폴더·네트워크 드라이브에서 무리 없는지 확인 필요
+
+## 2026-12-03 편집기 제목 줄 버튼 컬러 아이콘
+
+- 사용자 보고: md 파일을 열어 둔 채 VSMdir 버튼을 누르면 마크다운 미리보기가 뜸. 다른 파일에서는 정상
+- 원인: 코드 충돌이 아니라 아이콘 혼동. 내장 마크다운 확장이 md 파일에서만 `markdown.showPreviewToSide`(`$(open-preview)`, `navigation@1`) 버튼을 띄우는데, 이 아이콘이 VSMdir의 흑백 아이콘(세로로 나뉜 사각형 + 가로줄)과 거의 같음. `vsmdir.toggle`에는 파일 종류별 분기가 없음
+- `vsmdir.toggle` 아이콘을 컬러 `media/vsmdir-color.svg`(파란 바탕 두 패널, 노랑·흰색·하늘색 줄) 하나로 바꾸고 `vsmdir-light.svg`·`vsmdir-dark.svg`를 지움. 웹뷰 탭 아이콘(`vsmdir.svg`)은 그대로 둠
+- 남은 일: 실제 VS Code에서 md 파일을 연 채 버튼 두 개가 구별되는지 사용자 확인 필요
+
+## 2026-12-03 사이드바 트리에 붙여넣기
+
+- 사용자 요청: 목록에서 `Cmd+C` 한 뒤 VS Code 탐색기에는 붙여넣어지는데 VSMdir 트리에는 안 됨
+- `vsmdir.treePaste` 명령과 단축키(`Ctrl+V`·Mac `Cmd+V`, `focusedView == vsmdir.tree`)를 더함. 트리에서 고른 폴더(`trees.selection()`)를 `A.paste`에 넘김. 트리 우클릭 메뉴에 `붙여넣기`(`vsmdir.paste`)도 넣음
+- `A.paste`의 대상은 `arg.path`(트리 폴더)가 먼저. 붙여넣은 뒤 트리를 새로 그림(펼침 상태는 기억으로 유지)
+- 단축키는 `vsmdir.keys` 묶음이 아니라 `package.json` keybindings 에 둠(트리는 웹뷰가 아니라 VS Code 키 처리를 받음)
+- 가짜 vscode 모듈로 트리 선택 폴더에 운영체제 클립보드 파일이 복사되는지 확인함
+
+
+- 사용자 확인: 목록 → VS Code 탐색기 끌어다 놓기는 `CodeFiles`·`ResourceURLs`를 넣어도 안 됨. VSMdir `Cmd+C` → 탐색기 `Cmd+V`, 트리 클릭 후 방향키, 보기 전환 후 펼침 유지는 잘 됨
+- 웹뷰에서 시작한 끌기는 웹뷰 밖(탐색기·사이드바 트리·운영체제)으로 나가지 못한다고 봄. 실험으로 넣은 `CodeFiles`·`ResourceURLs`는 지움
+- README·`llms.txt`의 알려진 제한에 목록 밖으로 끌어 내기 불가와 `Mod+C` → VS Code 탐색기 붙여넣기를 적음
+- 사이드바 트리의 끌어다 놓기 처리(`TreeDragAndDropController`)는 탐색기·Finder → 트리, 트리 → 트리 용으로 남겨 둠(실제 확인 기록 없음)
+
+## 2026-12-03 사용자 확인 반영: 트리 기억·포커스·스크린샷 자동화·탐색기 연동
+
+- 사용자 확인 결과: 숨김 폴더 표시, 전환 버튼, 시작 시 목록 자동 열림은 괜찮음. 목록 ↔ 사이드바 트리 끌어다 놓기는 안 됨. 트리를 눌러도 방향키가 목록에서 움직임
+- 트리 보기 전환 시 초기화되던 문제: `lib/tree.js`가 보기(`fs`·`ws`)마다 펼친 폴더(`opened`), 접은 묶음(`closedGroups`), 마지막으로 고른 폴더(`lastSel`)를 기억해 `getTreeItem`의 펼침 상태와 reveal 에 씀. VS Code는 보기를 바꿀 때 사라진 마디의 펼침 상태를 버리므로 직접 기억해야 함. 기억은 창을 다시 열면 사라짐
+- 트리 클릭 포커스: 목록 웹뷰가 `list` 응답마다 `focusPane()`으로 포커스를 가져가 VS Code 포커스도 웹뷰로 넘어갔음. 트리에서 고른 경우 `noFocus`를 `go` → `list` 요청·응답(그리고 처음 열 때 `init`)에 실어 보내 포커스를 주지 않음
+- 스크린샷 자동화: `scripts/screenshot.mjs`(`npm run screenshot`). 예시 데이터로 VS Code 모양(활동 막대·사이드바 트리·탭)을 흉내 낸 html 안에 실제 `media/*.js` 웹뷰를 iframe으로 띄워 Chrome headless로 2040×960을 찍고 `media/readme/preview.png`·`docs/assets/preview.png`에 씀. CLAUDE.md에 커밋 전 매번 실행 규칙을 넣음
+  - 흉내 응답이 너무 빠르면 `extra.js`를 읽기 전에 `init`이 와서 `initTabs is not defined`가 남. 페이지 `load` 뒤에 답하게 함
+- VS Code 탐색기로 끌어다 놓기(사용자 요청): 탐색기는 바깥 끌기 자료 중 `Files`·`CodeFiles`·`ResourceURLs`가 있으면 받아 복사함(VS Code 1.10x 소스 확인). 목록 `dragstart`에 `CodeFiles`(경로 JSON)·`ResourceURLs`(URI JSON)를 더함
+  - 웹뷰 호스트(`pre/index.html`)는 웹뷰 안으로 들어오는 끌기만 처리하고 밖으로 나가는 끌기는 다루지 않음. Chromium이 다른 출처 iframe에서 시작한 끌기를 바깥 문서에 넘기지 않으면 효과가 없음. 목록 → 사이드바 트리가 안 된 것도 같은 이유로 보임. 실제 확인 필요
+  - 대안: VSMdir `Cmd/Ctrl+C`는 운영체제 클립보드에 파일 URL(Finder와 같은 형식)을 올리고, VS Code 탐색기 붙여넣기는 운영체제 클립보드의 파일을 붙여넣음(`explorer.confirmPasteNative`). 실제 확인 필요
+- 남은 일: 실제 VS Code에서 (1) 목록 → VS Code 탐색기 끌어다 놓기 (2) VSMdir 복사 → 탐색기 붙여넣기 (3) 목록 → 사이드바 트리 끌어다 놓기 (4) 트리 클릭 후 방향키 (5) 보기 전환 후 펼침 유지 확인
+
+## 2026-12-03 사이드바 트리 전환 버튼 (파일 시스템 · 작업 영역)
+
+- 사용자 요청: 사이드바에 탭을 두어 전체 파일 시스템 트리와 VS Code 작업 영역 트리를 나눔
+- VS Code 기본 트리 보기에는 탭을 그릴 수 없어서, 보기 하나(`vsmdir.tree`)의 제목 줄 버튼 두 개(`vsmdir.treeModeWs`·`vsmdir.treeModeFs`)로 내용을 바꿈. 지금 보기는 보기 제목(`view.title`)에 나옴
+- `fs`: `드라이브`·`즐겨찾기` 묶음 마디(`contextValue` `group`, 펼친 채) 아래에 폴더. 작업 영역 폴더는 더 이상 즐겨찾기 쪽에 넣지 않음
+- `ws`: 작업 영역 폴더만. 작업 영역이 없으면 `viewsWelcome`으로 폴더 열기·전체 파일 시스템 보기 링크를 보임(`vsmdir.treeMode` 문맥 키)
+- 고른 보기는 globalState `treeMode`에 기억함. 처음에는 작업 영역이 있으면 `ws`, 없으면 `fs`. 작업 영역 폴더가 바뀌면 트리를 새로 그림
+- 목록 폴더 따라 펼치기는 지금 보기에서만 함. `ws`에서 작업 영역 밖 폴더로 가면 트리 선택이 그대로 남음
+- 보기 두 개(`vsmdir.favorites`·`vsmdir.folders`)는 없앰. 우클릭 메뉴 조건은 `view == vsmdir.tree && viewItem != group`
+- 가짜 vscode 모듈로 두 보기의 마디 구성, 전환·기억, 묶음을 거치는 reveal 마디 줄, 작업 영역 밖 폴더를 시험함
+
+
+- 사용자 결정: 즐겨찾기·폴더 트리는 왼쪽 사이드바, 도구 모음·파일 목록은 편집기 탭에 둠. 듀얼 모드는 뺌
+- 사이드바는 VS Code 기본 트리로 만듦(`lib/tree.js`). 활동 막대 컨테이너 `vsmdir-bar`에 보기 두 개 `vsmdir.favorites`(작업 폴더·즐겨찾기)·`vsmdir.folders`(드라이브). 아이콘은 파일 아이콘 테마를 VS Code가 그림
+- 트리 폴더를 누르면 `vsmdir.treeOpen`이 목록을 그 폴더로 옮김(포커스는 트리에 남김). 목록이 폴더를 옮기면 `trees.reveal`로 트리를 펼쳐 선택함(드라이브 보기 우선, 보기가 보일 때만)
+- 트리 마디 id는 `뿌리 경로|경로`. 같은 폴더가 여러 뿌리 아래(홈과 바탕 화면, `/`와 `/Volumes/…`)에 나와도 id가 겹치지 않게 함
+- 활동 막대 아이콘으로 사이드바를 열면 목록이 없을 때 목록을 엶(포커스는 사이드바). 사이드바를 닫던 처리는 뺌. `Ctrl+Alt+M`은 사이드바가 안 보이면 함께 엶. `toggleTree`는 사이드바 열기·닫기로 바뀜
+- 트리 우클릭 메뉴는 `webview/context`의 `treeItem`에서 `view/item/context`로 옮김(`viewItem`: `folder`·`favorite`·`workspace`)
+- 트리 끌어다 놓기: `TreeDragAndDropController`로 `text/uri-list`를 주고받음. 놓으면 같은 드라이브는 이동, 다른 드라이브는 복사(수정 키 구분 없음)
+- 뺀 것: `vsmdir.layout`, `toggleLayout`·`compare` 명령, `switchPane` 키, 복사·이동의 "반대쪽 패널" 대상, 웹뷰의 트리·폴더 비교 코드와 CSS, `vsmdir.fonts.tree.*`, 스크린샷 `dual.png`(README·소개 페이지)
+- README·소개 페이지(카드 8개 유지: 사이드바 폴더 트리·경로 표시줄과 끌어다 놓기·목록 열 조절로 바꿈)·`llms.txt`·CLAUDE.md 구조 표를 고침
+- 시험: 가짜 vscode 모듈로 트리 뿌리·하위 폴더·reveal 마디 줄·트리 클릭·사이드바 열림 시 목록 열기·`toggleTree`를 확인함. 웹뷰는 흉내 html로 패널 하나와 트리 버튼의 `toggleTree` 전송을 확인함
+- 남은 일
+  - 실제 VS Code에서 확인 필요: 목록 ↔ 사이드바 트리 사이 끌어다 놓기(웹뷰와 기본 트리 사이라 동작 여부 모름), 숨김 폴더 안으로 들어갔을 때 트리 표시, 트리 클릭 시 포커스
+  - `preview.png` 스크린샷이 예전 구조(웹뷰 안 트리·비교·듀얼 버튼)를 보여 줌. 사이드바가 보이는 실제 VS Code 화면으로 다시 찍어야 함
+
+## 2026-12-03 실행 버튼을 활동 막대 하나로
+
+- 사용자 결정: 편집기 제목 줄 아이콘과 상태 표시줄 버튼을 빼고 활동 막대 아이콘(과 `Ctrl+Alt+M`)으로만 엶
+- `editor/title` 메뉴, `vsmdir.toggle`의 아이콘, `media/vsmdir-color.svg`, 상태 표시줄 코드, `onStartupFinished`를 지움. 활동 막대 보기는 보기가 열릴 때 확장이 켜지므로 시작 시 활성화가 필요 없음
+- README·소개 페이지·`llms.txt`의 여는 방법을 활동 막대 기준으로 고침
+- 검토 중: 폴더 트리·즐겨찾기를 사이드바로, 도구 모음·파일 목록을 편집기 탭으로 나누고 듀얼 모드를 빼는 구조. 빠지는 기능은 폴더 비교, `Tab` 패널 전환, `vsmdir.layout`, 복사·이동의 "반대쪽 패널" 대상, 두 패널 사이 끌어다 놓기
+
+## 2026-12-03 상태 표시줄 버튼·활동 막대 아이콘
+
+- 사용자 요청: 편집기 제목 줄 버튼은 열린 편집기가 없으면 안 보이므로 항상 보이는 자리에도 둠
+- 상태 표시줄 왼쪽에 `$(split-horizontal) VSMdir` 버튼(`vsmdir.toggle`). 상태 표시줄은 SVG를 못 써서 컬러 아이콘이 아닌 codicon임
+- 활동 막대 아이콘 다시 추가(예전에 사용자 요청으로 뺐다가 이번에 다시 요청함). 보기 컨테이너 `vsmdir-bar`, 빈 트리 보기 `vsmdir.launcher`. 보기가 보이면 VSMdir 탭을 열고 `workbench.action.closeSidebar`로 사이드바를 닫음. 아이콘은 `media/vsmdir.svg`(활동 막대는 단색으로 칠함)
+- 상태 표시줄이 시작부터 보이도록 `activationEvents`에 `onStartupFinished`를 넣음. 예전에는 명령을 처음 쓸 때 활성화됨
+- 가짜 vscode 모듈로 활성화 시 상태 표시줄 표시, 트리 보기 등록, 보기가 보일 때 패널 생성 → 사이드바 닫기 순서를 시험함
+- README·소개 페이지·`llms.txt`의 여는 방법을 고침
+- 남은 일: 실제 VS Code에서 활동 막대 아이콘 클릭 시 사이드바가 잠깐 깜빡이는지, 마지막에 VSMdir 사이드바를 연 채 끄고 다시 켜면 시작하자마자 VSMdir가 열리는지 확인 필요
+
 ## 2026-12-03 작업 폴더 이전
 
 - E: 드라이브(USB 스틱 SSD)가 고장 나 파일 내용이 무작위 바이트로 바뀌는 일이 생김(볼륨 상태 `Full Repair Needed`, NTFS 복구 이벤트 다수). 저장소를 `C:\Users\itwill\vscode-ext`에 새로 받아 거기서 작업함
@@ -102,7 +210,7 @@ AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
 ### 기본
 
-- 편집기 탭 하나의 웹뷰 패널(`vsmdir`). 편집기 제목 줄 아이콘과 `Ctrl+Alt+M`으로 열고 닫음. 활동 막대 아이콘·강제 전체 화면은 사용자 요청으로 뺌
+- 편집기 탭 하나의 웹뷰 패널(`vsmdir`). 편집기 제목 줄 아이콘과 `Ctrl+Alt+M`으로 열고 닫음. 활동 막대 아이콘·강제 전체 화면은 사용자 요청으로 뺌(활동 막대 아이콘은 2026-12-03에 다시 넣음)
 - 단일·듀얼 패널. 듀얼로 바꾸면 오른쪽 패널이 왼쪽과 같은 경로를 엶
 - 마지막 위치와 탭을 globalState에 기억함
 

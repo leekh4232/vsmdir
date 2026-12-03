@@ -7,12 +7,18 @@ const ops = require('./lib/fsops');
 const iconTheme = require('./lib/icontheme');
 const { effectiveKeys } = require('./lib/keypresets');
 const git = require('./lib/git');
+const { createTrees } = require('./lib/tree');
 const keys = () => effectiveKeys(cfg());
 
 const VIEW = 'vsmdir';
-let panel, ext;
-// 웹뷰가 알려 주는 현재 상태: 활성 패널 번호, 패널별 경로·커서·표시한 파일
+// VSMdir 창은 여러 개 열 수 있다(새 VSMdir 창). panel·state 는 지금 창(마지막으로 앞에 있던 창)을 가리킨다
+let panel, ext, trees;
+const views = new Map();            // 창 → { state, start, watcher, watchDir }
+// 웹뷰가 알려 주는 현재 상태: 경로·커서·표시한 파일 (창 하나에 패널 하나)
 let state = { active: 0, panes: [] };
+function setCurrent(p) { panel = p; state = views.get(p).state; }
+const broadcast = m => { for (const p of views.keys()) p.webview.postMessage(m); };
+const status = msg => vscode.window.setStatusBarMessage('VSMdir: ' + msg, 3000);
 let clip = null;                    // { move: bool, paths: [] }
 const terminals = new Map();        // 폴더별 VSMdir 터미널
 const mcdCache = new Map();
@@ -32,7 +38,8 @@ function selection() {
 }
 
 const refresh = focus => post({ type: 'refresh', focus });
-const go = (dir, i = state.active, focusName) => post({ type: 'go', pane: i, path: dir, focusName });
+// noFocus: 사이드바 트리에서 고른 경우. 포커스를 목록으로 옮기지 않고 트리에 남긴다
+const go = (dir, i = state.active, focusName, noFocus) => post({ type: 'go', pane: i, path: dir, focusName, noFocus });
 
 // ---------------------------------------------------------------- 실행 계열
 function expandVars(cmd) {
@@ -83,8 +90,9 @@ async function openItem(p) {
 // ---------------------------------------------------------------- 대상 폴더 고르기
 async function pickFolder(title, extra = []) {
   const items = [...extra];
-  const other = pane(1 - state.active);
-  if (cfg().get('layout') === 'dual' && other) items.push({ label: '$(split-horizontal) 반대쪽 패널', description: other.path, dest: other.path });
+  // 사이드바 트리에서 고른 폴더를 맨 위에 둔다 (목록에서 트리로 끌어다 놓기 대신)
+  const t = trees.selection();
+  if (t && !t.isGroup) items.unshift({ label: '$(list-tree) 사이드바 트리에서 고른 폴더', description: t.path, dest: t.path });
   ext.globalState.get('qcd', []).forEach((p, i) => p && items.push({ label: `$(bookmark) QCD ${(i + 1) % 10}`, description: p, dest: p }));
   items.push({ label: '$(folder-opened) 폴더 찾아보기…', browse: true }, { label: '$(edit) 경로 직접 입력…', type: true });
   const pick = await vscode.window.showQuickPick(items, { title, placeHolder: '대상 폴더를 고르세요' });
@@ -110,16 +118,47 @@ async function askConflict(name) {
 
 async function transfer(srcs, dest, move) {
   if (!srcs.length || !dest) return;
+  const log = [];
   try {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: move ? '이동' : '복사', cancellable: true },
       (progress, token) => ops.transfer(srcs, dest, move, askConflict,
-        (name, i, n) => progress.report({ message: `${i + 1}/${n}  ${name}`, increment: 100 / n }), token));
+        (name, i, n) => progress.report({ message: `${i + 1}/${n}  ${name}`, increment: 100 / n }), token, log));
   } catch (e) { err(e); }
+  // 합치거나 덮어쓴 항목은 원래대로 되돌릴 수 없어 기록하지 않는다
+  pushUndo(move ? '이동' : '복사', log.filter(x => !x.merged && !x.replaced)
+    .map(x => (move ? { t: 'move', src: x.src, dest: x.dest } : { t: 'trash', path: x.dest })));
   refresh();
 }
 
+
+
 // ---------------------------------------------------------------- 동작 목록
 const A = {};
+
+// ---------------------------------------------------------------- 실행 취소 (Finder·탐색기의 Cmd/Ctrl+Z)
+// 이동·이름 바꾸기·새 폴더·새 파일·복사·압축을 되돌린다. 삭제는 휴지통에서 되살려야 해서 되돌리지 않는다
+const undoStack = [];
+function pushUndo(label, steps, none) {
+  if (!none && !steps.length) return;
+  undoStack.push({ label, steps, none });
+  if (undoStack.length > 50) undoStack.shift();
+}
+A.undo = async () => {
+  const u = undoStack.pop();
+  if (!u) return status('실행 취소할 작업이 없습니다');
+  if (u.none) return status(`'${u.label}'은(는) 실행 취소할 수 없습니다${u.label === '삭제' ? '. 휴지통에서 되살리세요' : ''}`);
+  let skipped = 0;
+  for (const s of [...u.steps].reverse()) {
+    try {
+      if (s.t === 'rename' && fs.existsSync(s.to) && !fs.existsSync(s.from)) await fs.promises.rename(s.to, s.from);
+      else if (s.t === 'trash' && fs.existsSync(s.path)) await vscode.workspace.fs.delete(vscode.Uri.file(s.path), { recursive: true, useTrash: true });
+      else if (s.t === 'move' && fs.existsSync(s.dest) && !fs.existsSync(s.src)) await ops.transfer([s.dest], path.dirname(s.src), true, askConflict, () => {});
+      else skipped++;
+    } catch (e) { err(e); skipped++; }
+  }
+  status(`'${u.label}'을(를) 실행 취소했습니다${skipped ? ` (${skipped}개는 이미 바뀌어 건너뜀)` : ''}`);
+  refresh();
+};
 
 A.open = () => { const c = pane()?.cur; if (c) post({ type: 'enter', pane: state.active }); };
 A.view = () => {
@@ -155,10 +194,14 @@ A.delete = async () => {
     try { await vscode.workspace.fs.delete(vscode.Uri.file(p), { recursive: true, useTrash: true }); }
     catch (e) { err(e); break; }
   }
+  pushUndo('삭제', [], true);
   refresh();
 };
 
 A.rename = async () => {
+  // 하나만 바꿀 때는 Finder·탐색기처럼 목록 안에서 바로 바꾼다 (웹뷰가 입력칸을 띄우고 renameTo 로 알려 줌)
+  const sel = selection();
+  if (sel.length === 1 && panel) return post({ type: 'inlineRename', path: sel[0] });
   let last;
   for (const p of selection()) {
     const name = path.basename(p), extLen = path.extname(name).length;
@@ -168,9 +211,20 @@ A.rename = async () => {
         : (v !== name && fs.existsSync(path.join(path.dirname(p), v)) && !ops.samePath(path.join(path.dirname(p), v), p)) ? '같은 이름이 이미 있습니다' : null,
     });
     if (!to || to === name) continue;
-    try { await fs.promises.rename(p, path.join(path.dirname(p), to)); last = to; } catch (e) { err(e); }
+    try { await fs.promises.rename(p, path.join(path.dirname(p), to)); last = to; pushUndo('이름 바꾸기', [{ t: 'rename', from: p, to: path.join(path.dirname(p), to) }]); } catch (e) { err(e); }
   }
   refresh(last && { pane: state.active, name: last });
+};
+// 목록 안에서 바로 이름 바꾸기(웹뷰의 입력칸)에서 Enter 를 누른 경우
+A.renameTo = async ({ path: p, name }) => {
+  const to = String(name || '').trim(), from = path.basename(p), dest = path.join(path.dirname(p), to);
+  if (!to || to === from) return refresh({ pane: state.active, name: from });
+  const bad = /[\\/]/.test(to) ? '이름에 \\ / 를 쓸 수 없습니다'
+    : fs.existsSync(dest) && !ops.samePath(dest, p) ? `같은 이름이 이미 있습니다: ${to}` : null;
+  if (bad) { err(bad); return refresh({ pane: state.active, name: from }); }
+  try { await fs.promises.rename(p, dest); pushUndo('이름 바꾸기', [{ t: 'rename', from: p, to: dest }]); }
+  catch (e) { err(e); return refresh({ pane: state.active, name: from }); }
+  refresh({ pane: state.active, name: to });
 };
 
 async function create(isDir, arg) {
@@ -186,6 +240,7 @@ async function create(isDir, arg) {
   try {
     if (isDir) await fs.promises.mkdir(path.join(dir, name));
     else await fs.promises.writeFile(path.join(dir, name), '', { flag: 'wx' });
+    pushUndo(isDir ? '새 폴더' : '새 파일', [{ t: 'trash', path: path.join(dir, name) }]);
     refresh({ pane: state.active, name });
   } catch (e) { err(e); }
 }
@@ -219,9 +274,10 @@ async function setClip(move) {
 }
 A.clipCopy = () => setClip(false);
 A.clipCut = () => setClip(true);
+// 대상: 사이드바 트리의 폴더(arg.path) → 목록에서 우클릭한 폴더 → 지금 폴더
 A.paste = async arg => {
   const c = pane()?.cur;
-  const dest = arg && !isBg(arg) && c?.isDir && !c.up ? c.path : cwd();
+  const dest = arg?.path || (arg && !isBg(arg) && c?.isDir && !c.up ? c.path : cwd());
   let osFiles = [];
   try { osFiles = await ops.getClipboardFiles(); } catch { /* 무시 */ }
   // 운영체제 클립보드가 VSMdir가 올린 것과 같으면 잘라내기(이동) 여부를 살린다. 다르면 탐색기·Finder에서 복사한 파일이다
@@ -234,6 +290,7 @@ A.paste = async arg => {
   } else {
     vscode.window.setStatusBarMessage('VSMdir: 붙여넣을 항목이 없습니다', 3000);
   }
+  trees.refresh();      // 폴더를 붙여넣었으면 트리에도 보이게
 };
 
 // 끌어다 놓기: mode가 auto면 탐색기처럼 같은 드라이브는 이동, 다른 드라이브는 복사
@@ -322,13 +379,14 @@ A.props = async arg => {
 };
 
 A.refresh = () => refresh();
-A.toggleLayout = () => cfg().update('layout', cfg().get('layout') === 'dual' ? 'single' : 'dual', vscode.ConfigurationTarget.Global);
+// 폴더 트리는 사이드바에 있다. 보이면 사이드바를 닫고, 아니면 VSMdir 사이드바를 연다
+A.toggleTree = () => vscode.commands.executeCommand(trees.visible() ? 'workbench.action.closeSidebar' : 'workbench.view.extension.vsmdir-bar');
 A.toggleHidden = () => cfg().update('showHidden', !cfg().get('showHidden'), vscode.ConfigurationTarget.Global);
 A.toggleGrid = () => cfg().update('showGrid', !cfg().get('showGrid'), vscode.ConfigurationTarget.Global);
 A.toggleSystem = () => cfg().update('showSystem', !cfg().get('showSystem'), vscode.ConfigurationTarget.Global);
 // 화면 안에서만 처리하는 기능 (메뉴에서 고르면 웹뷰로 넘긴다)
-const LOCAL = ['toggleTree', 'editPath', 'back', 'forward', 'newTab', 'openInNewTab', 'closeTab', 'nextTab', 'prevTab',
-  'filter', 'togglePreview', 'compare'];
+const LOCAL = ['editPath', 'back', 'forward', 'newTab', 'openInNewTab', 'closeTab', 'nextTab', 'prevTab',
+  'filter', 'togglePreview', 'quickLook'];
 for (const k of LOCAL) A[k] = () => post({ type: 'local', name: k });
 for (const k of ['name', 'mtime', 'type', 'size']) A['sort_' + k] = () => post({ type: 'sort', key: k });
 
@@ -456,6 +514,7 @@ async function compress(removeOriginals) {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `압축 중: ${name}` },
       async () => { if (fs.existsSync(out)) await fs.promises.rm(out); await ops.compress(dir, s.map(p => path.basename(p)), out); });
     if (removeOriginals) for (const p of s) await vscode.workspace.fs.delete(vscode.Uri.file(p), { recursive: true, useTrash: true });
+    pushUndo(removeOriginals ? '압축 후 원본 삭제' : '압축', [{ t: 'trash', path: out }], removeOriginals);
   } catch (e) { err(e); }
   refresh({ pane: state.active, name });
 }
@@ -474,6 +533,7 @@ A.extract = async () => {
   if (!dest) return;
   try {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `압축 푸는 중: ${c.name}` }, () => ops.extract(c.path, dest));
+    pushUndo('압축 풀기', [], true);
   } catch (e) { err(e); }
   refresh(ops.samePath(path.dirname(dest), dir) ? { pane: state.active, name: path.basename(dest) } : undefined);
 };
@@ -535,6 +595,7 @@ A.batchRename = async () => {
     const tmp = plan.map((x, i) => path.join(path.dirname(x.from), `.vsmdir-rename-${Date.now()}-${i}`));
     for (let i = 0; i < plan.length; i++) await fs.promises.rename(plan[i].from, tmp[i]);
     for (let i = 0; i < plan.length; i++) await fs.promises.rename(tmp[i], plan[i].to);
+    pushUndo('일괄 이름 바꾸기', plan.map(x => ({ t: 'rename', from: x.from, to: x.to })));
   } catch (e) { err(e); }
   refresh({ pane: state.active, name: path.basename(plan[0].to) });
 };
@@ -563,7 +624,7 @@ A.folderSizes = async () => {
 // ---------------------------------------------------------------- 미리보기
 const IMG = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg', '.ico', '.avif'];
 const MEDIA = { '.mp4': 'video', '.webm': 'video', '.mov': 'video', '.mp3': 'audio', '.wav': 'audio', '.ogg': 'audio', '.m4a': 'audio', '.flac': 'audio' };
-async function preview(p) {
+async function preview(view, p) {
   const info = { name: path.basename(p), path: p };
   try {
     const st = await fs.promises.stat(p);
@@ -573,7 +634,7 @@ async function preview(p) {
       return { ...info, kind: 'dir', dirs: ents.filter(d => d.isDirectory()).length, files: ents.filter(d => !d.isDirectory()).length };
     }
     const x = path.extname(p).toLowerCase();
-    const uri = () => panel.webview.asWebviewUri(vscode.Uri.file(p)).toString();
+    const uri = () => view.webview.asWebviewUri(vscode.Uri.file(p)).toString();
     if (IMG.includes(x)) return { ...info, kind: 'image', uri: uri() };
     if (MEDIA[x]) return { ...info, kind: MEDIA[x], uri: uri() };
     if (x === '.pdf') return { ...info, kind: 'pdf', uri: uri() };      // 웹뷰에서 pdf.js 로 그린다
@@ -603,22 +664,36 @@ const MENU = [
   ['searchInFolder', 'search-fuzzy', '이 폴더에서 검색'], ['openBeside', 'split-horizontal', '옆에 열기'],
   ['gitDiff', 'git-compare', 'Git 변경 내용 보기'], ['gitStage', 'add', 'Git 스테이징'], ['gitDiscard', 'discard', 'Git 변경 되돌리기'],
   ['copyPath', 'link', '경로 복사'], ['reveal', 'folder-opened', ops.isMac ? 'Finder에서 보기' : '파일 탐색기에서 표시'],
-  ['props', 'info', ops.isMac ? '정보 가져오기' : '속성'], ['toggleLayout', 'split-horizontal', '단일·듀얼 패널 전환'],
-  ['refresh', 'refresh', '새로 고침'], ['addFavorite', 'star-add', '즐겨찾기에 추가'], ['toggleGrid', 'table', '격자 보이기 켜기·끄기'], ['toggleTree', 'layout-sidebar-left', '폴더 트리 열기·닫기'],
+  ['props', 'info', ops.isMac ? '정보 가져오기' : '속성'],
+  ['refresh', 'refresh', '새로 고침'], ['addFavorite', 'star-add', '즐겨찾기에 추가'], ['toggleGrid', 'table', '격자 보이기 켜기·끄기'], ['toggleTree', 'layout-sidebar-left', '폴더 트리(사이드바) 열기·닫기'],
   ['editPath', 'edit', '경로 직접 입력'], ['toggleHidden', 'eye', '숨김 항목 표시 켜기·끄기'],
   ...(ops.isWin ? [['toggleSystem', 'shield', '시스템 항목 표시 켜기·끄기']] : []),
+  ['undo', 'discard', '실행 취소'], ['quickLook', 'eye', '훑어보기 (Quick Look)'], ['openWith', 'link-external', '다른 앱으로 열기'],
+  ['revealInExplorer', 'files', 'VS Code 탐색기에서 보기'], ['newWindow', 'empty-window', '새 VSMdir 창'], ['groupBy', 'group-by-ref-type', '그룹으로 묶기'],
+  ['focusTree', 'list-tree', '사이드바 트리로 포커스'],
   ['back', 'arrow-left', '뒤로'], ['forward', 'arrow-right', '앞으로'],
   ['newTab', 'add', '새 탭'], ['openInNewTab', 'link-external', '새 탭에서 열기'], ['closeTab', 'close', '탭 닫기'],
   ['nextTab', 'chevron-right', '다음 탭'], ['prevTab', 'chevron-left', '이전 탭'],
   ['filter', 'filter', '목록 필터'], ['togglePreview', 'open-preview', '미리보기 창 열기·닫기'],
-  ['compare', 'diff', '폴더 비교 (듀얼)'], ['batchRename', 'replace-all', '일괄 이름 바꾸기'], ['folderSizes', 'database', '폴더 크기 계산'],
+  ['batchRename', 'replace-all', '일괄 이름 바꾸기'], ['folderSizes', 'database', '폴더 크기 계산'],
 ];
+// 기능키 막대(Mdir 맨 아랫줄): F1~F12 마다 연결된 동작과 짧은 이름. F2~F9 사용자 명령은 vsmdir.functionKeys 의 title
+function fkeyBar() {
+  const k = keys(), user = cfg().get('functionKeys') || {};
+  const title = { menu: '메뉴', open: '열기', parent: '상위 폴더', mark: '표시', clearMarks: '표시 풀기', selectAll: '모두 선택', ...Object.fromEntries(MENU.map(([id, , t]) => [id, t])) };
+  return Array.from({ length: 12 }, (_, i) => {
+    const f = 'F' + (i + 1);
+    const act = Object.keys(k).find(a => String(k[a] || '').split(',').some(s => s.trim().toUpperCase() === f));
+    const label = !act ? '' : /^fkey\d$/.test(act) ? (user[f]?.title || user[f.toLowerCase()]?.title || '') : (title[act] || act).replace(/ - .*| \(.*\)|·.*/g, '');
+    return { key: f, act: act || '', label };
+  });
+}
 const keyOf = id => String(keys()[id] || '').replace(/\bMod\b/gi, ops.isMac ? 'Cmd' : 'Ctrl');
 A.menu = async () => {
   const items = MENU.map(([id, icon, label]) => ({ label: `$(${icon}) ${label}`, description: keyOf(id), id }));
   const k = id => keyOf(id) || '없음';
   items.push({ label: '', kind: vscode.QuickPickItemKind.Separator },
-    { label: '$(info) 이동 키', description: `↑↓ PgUp PgDn Home End · 상위 폴더 ${k('parent')} · 표시 ${k('mark')} · 패널 전환 ${k('switchPane')} · 글자 입력 빠른 이동`, id: '' },
+    { label: '$(info) 이동 키', description: `↑↓ PgUp PgDn Home End · 상위 폴더 ${k('parent')} · 표시 ${k('mark')} · 글자 입력 빠른 이동`, id: '' },
     { label: '$(keyboard) 키 바꾸기', description: 'VSMdir › Keys 설정', id: 'keys' },
     { label: '$(settings-gear) 설정 열기', description: 'F2~F9 사용자 명령, 레이아웃 등', id: 'settings' });
   const pick = await vscode.window.showQuickPick(items, { title: 'VSMdir 메뉴', placeHolder: '실행할 기능을 고르세요', matchOnDescription: true });
@@ -635,8 +710,35 @@ function activate(context) {
   ext = context;
   const reg = (id, fn) => context.subscriptions.push(vscode.commands.registerCommand(id, fn));
   reg('vsmdir.show', () => openPanel());
-  // 앞에 떠 있으면 닫고, 아니면 연다
-  reg('vsmdir.toggle', () => (panel && panel.active ? panel.dispose() : openPanel()));
+  // 앞에 떠 있으면 닫고, 아니면 사이드바 트리와 함께 연다
+  reg('vsmdir.toggle', async () => {
+    if (panel && panel.active) return panel.dispose();
+    if (!trees.visible()) await vscode.commands.executeCommand('workbench.view.extension.vsmdir-bar');
+    openPanel();
+  });
+  // 사이드바 트리: 활동 막대 아이콘으로 보기를 열면 목록(편집기 탭)도 연다
+  // 보기 제목 줄 버튼으로 전체 파일 시스템(fs)과 VS Code 작업 영역(ws)을 오간다. 처음에는 작업 영역이 있으면 ws
+  trees = createTrees(context, {
+    groups: treeGroups, drop: (paths, dest) => drop(paths, dest, 'auto'),
+    mode: ext.globalState.get('treeMode') || ((vscode.workspace.workspaceFolders || []).length ? 'ws' : 'fs'),
+    onMode: m => ext.globalState.update('treeMode', m),
+    shown: d => (!d.hidden || cfg().get('showHidden')) && (!d.system || cfg().get('showSystem')),
+    onVisible: () => { if (!panel) openPanel(true); },
+  });
+  // 사이드바 트리에서 Cmd/Ctrl+V: 트리에서 고른 폴더에 붙여넣는다
+  reg('vsmdir.treePaste', () => { const n = trees.selection(); if (n && !n.isGroup) A.paste(n); });
+  reg('vsmdir.treeModeFs', () => trees.setMode('fs'));
+  reg('vsmdir.treeModeWs', () => trees.setMode('ws'));
+  context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => trees.refresh()));
+  // 트리에서 폴더를 누르면 목록이 그 폴더로 간다. 포커스는 트리에 남겨 키보드로 계속 고를 수 있게 한다
+  reg('vsmdir.treeOpen', n => {
+    if (!n?.path) return;
+    if (panel) { go(n.path, state.active, undefined, true); panel.reveal(panel.viewColumn, true); return; }
+    pendingReveal = { dir: n.path, noFocus: true };
+    openPanel(true);
+  });
+  // 사이드바 트리에서 Tab: 목록으로 포커스를 돌려준다 (목록에서 Tab 은 트리로)
+  reg('vsmdir.focusList', () => { if (!panel) return; panel.reveal(panel.viewColumn, false); post({ type: 'focusList' }); });
   for (const k of Object.keys(A)) reg('vsmdir.' + k, (...a) => A[k](...a));
   // 우클릭 메뉴에서 운영체제마다 이름만 다른 항목
   reg('vsmdir.trash', a => A.delete(a));
@@ -647,51 +749,157 @@ function activate(context) {
 
   // Git 상태가 바뀌면 보고 있는 폴더의 표시를 다시 보낸다
   git.init(() => {
-    if (!panel) return;
-    state.panes.forEach((p, i) => p?.path && post({ type: 'git', pane: i, path: p.path, git: git.statusOf(p.path) }));
+    for (const [p, v] of views) v.state.panes.forEach((q, i) => q?.path && p.webview.postMessage({ type: 'git', pane: i, path: q.path, git: git.statusOf(q.path) }));
   });
   context.subscriptions.push({ dispose: git.dispose });
 
   context.subscriptions.push(
     // 아이콘 테마나 색 테마(밝은·어두운)가 바뀌면 아이콘을 다시 보낸다
-    vscode.window.onDidChangeActiveColorTheme(() => panel && post({ type: 'iconTheme', theme: iconTheme.load(panel.webview) })),
+    vscode.window.onDidChangeActiveColorTheme(sendIconTheme),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('workbench.iconTheme') && panel) post({ type: 'iconTheme', theme: iconTheme.load(panel.webview) });
-      if (e.affectsConfiguration('vsmdir.layout')) post({ type: 'layout', layout: cfg().get('layout') });
-      if (e.affectsConfiguration('vsmdir.keys') || e.affectsConfiguration('vsmdir.keyPreset')) post({ type: 'keys', keys: keys() });
-      if (e.affectsConfiguration('vsmdir.showGrid') || e.affectsConfiguration('vsmdir.fonts')) post({ type: 'look', ...look() });
-      if (e.affectsConfiguration('vsmdir.showHidden') || e.affectsConfiguration('vsmdir.showSystem')) post({ type: 'view', ...viewOpts() });
+      if (e.affectsConfiguration('workbench.iconTheme')) sendIconTheme();
+      if (e.affectsConfiguration('vsmdir.keys') || e.affectsConfiguration('vsmdir.keyPreset')) { broadcast({ type: 'keys', keys: keys() }); broadcast({ type: 'look', ...look() }); }
+      if (['showGrid', 'fonts', 'showFunctionKeyBar', 'typeColors', 'functionKeys'].some(k => e.affectsConfiguration('vsmdir.' + k))) broadcast({ type: 'look', ...look() });
+      if (e.affectsConfiguration('vsmdir.showHidden') || e.affectsConfiguration('vsmdir.showSystem')) { broadcast({ type: 'view', ...viewOpts() }); trees.refresh(); }
     }),
     vscode.window.onDidChangeActiveTextEditor(ed => { if (ed?.document.uri.scheme === 'file') lastEditorFile = ed.document.uri.fsPath; }),
     vscode.window.onDidCloseTerminal(t => { for (const [k, v] of terminals) if (v === t) terminals.delete(k); }),
   );
 }
 
-async function openPanel() {
-  if (panel) {
-    panel.reveal(panel.viewColumn || vscode.ViewColumn.One);
-  } else {
-    const media = vscode.Uri.joinPath(ext.extensionUri, 'media');
-    const codicons = vscode.Uri.joinPath(ext.extensionUri, 'media', 'codicons');      // npm run vendor 로 복사
-    panel = vscode.window.createWebviewPanel(VIEW, 'VSMdir', vscode.ViewColumn.One, {
-      enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media, codicons, ...iconTheme.extensionRoots(), ...ops.drives().map(d => vscode.Uri.file(d)), vscode.Uri.file(os.tmpdir())],
-    });
-    panel.iconPath = vscode.Uri.joinPath(media, 'vsmdir.svg');
-    panel.webview.html = html(panel.webview, media, codicons);
-    panel.webview.onDidReceiveMessage(onMessage);
-    panel.onDidDispose(() => { panel = undefined; vscode.commands.executeCommand('setContext', 'vsmdir.inputFocus', false); });
+const sendIconTheme = () => { for (const p of views.keys()) p.webview.postMessage({ type: 'iconTheme', theme: iconTheme.load(p.webview) }); };
+
+// opts.newWindow: 지금 창은 두고 편집기 옆 칸에 VSMdir 창을 하나 더 연다 (Finder 새 윈도우). opts.start: 시작 폴더
+async function openPanel(preserveFocus = false, opts = {}) {
+  if (panel && !opts.newWindow) {
+    panel.reveal(panel.viewColumn || vscode.ViewColumn.One, preserveFocus);
+    return;
   }
+  const media = vscode.Uri.joinPath(ext.extensionUri, 'media');
+  const codicons = vscode.Uri.joinPath(ext.extensionUri, 'media', 'codicons');      // npm run vendor 로 복사
+  const p = vscode.window.createWebviewPanel(VIEW, 'VSMdir', { viewColumn: opts.newWindow ? vscode.ViewColumn.Beside : vscode.ViewColumn.One, preserveFocus }, {
+    enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media, codicons, ...iconTheme.extensionRoots(), ...ops.drives().map(d => vscode.Uri.file(d)), vscode.Uri.file(os.tmpdir())],
+  });
+  views.set(p, { state: { active: 0, panes: [] }, start: opts.start });
+  setCurrent(p);
+  p.iconPath = vscode.Uri.joinPath(media, 'vsmdir.svg');
+  p.webview.html = html(p.webview, media, codicons);
+  p.webview.onDidReceiveMessage(m => onMessage(p, m));
+  p.onDidChangeViewState(e => { if (e.webviewPanel.active) { setCurrent(p); trees.reveal(cwd()); } });
+  p.onDidDispose(() => {
+    views.get(p)?.watcher?.close();
+    views.delete(p);
+    if (panel === p) {
+      const rest = [...views.keys()];
+      if (rest.length) setCurrent(rest[rest.length - 1]);
+      else { panel = undefined; state = { active: 0, panes: [] }; }
+    }
+    vscode.commands.executeCommand('setContext', 'vsmdir.inputFocus', false);
+  });
 }
+A.newWindow = () => openPanel(false, { newWindow: true, start: cwd() });
+
+// ---------------------------------------------------------------- 폴더 감시 (자동 새로 고침)
+// 창마다 보고 있는 폴더 하나를 감시한다. 다른 프로그램이 파일을 바꾸면 목록을 다시 읽고,
+// 폴더가 생기거나 없어지면 사이드바 트리도 다시 그린다
+let treeTimer;
+function watchDir(p, dir) {
+  const v = views.get(p);
+  if (!v || (v.watchDir && ops.samePath(v.watchDir, dir))) return;
+  v.watcher?.close();
+  v.watcher = null;
+  v.watchDir = dir;
+  try {
+    v.watcher = fs.watch(dir, (ev, name) => {
+      clearTimeout(v.timer);
+      v.timer = setTimeout(() => p.webview.postMessage({ type: 'refresh', noFocus: true }), 300);
+      if (ev !== 'rename' || !name) return;
+      let isDir = true;           // 없어진 항목은 폴더였을 수도 있다
+      try { isDir = fs.statSync(path.join(dir, String(name))).isDirectory(); } catch { /* 지워짐 */ }
+      if (isDir) { clearTimeout(treeTimer); treeTimer = setTimeout(() => trees.refresh(), 1000); }
+    });
+    v.watcher.on('error', () => { v.watcher?.close(); v.watcher = null; });
+  } catch { /* 감시할 수 없는 폴더 (권한 등) */ }
+}
+
+// 드라이브 용량 (상태 표시줄·드라이브 선택 상자, Mdir 아랫줄의 남은 공간)
+async function diskOf(dir) {
+  try { const s = await fs.promises.statfs(dir); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; } catch { return null; }
+}
+const driveInfo = () => Promise.all(ops.drives().map(async d => ({ path: d, disk: await diskOf(d) })));
+
+// 폴더별 정렬 (Finder처럼 폴더마다 기억). 오래된 것부터 지워 300개까지만 둔다
+const fkey = p => (ops.isWin || ops.isMac ? p.toLowerCase() : p);
+const folderSort = dir => (ext.globalState.get('folderSort') || {})[fkey(dir)] || null;
+function saveFolderSort(dir, sort) {
+  const all = { ...(ext.globalState.get('folderSort') || {}) };
+  delete all[fkey(dir)];
+  all[fkey(dir)] = sort;
+  const ks = Object.keys(all);
+  for (const k of ks.slice(0, Math.max(0, ks.length - 300))) delete all[k];
+  ext.globalState.update('folderSort', all);
+}
+
+// 최근 폴더 10개 (사이드바 트리의 '최근 폴더' 묶음)
+function addRecent(dir) {
+  const list = ext.globalState.get('recent', []);
+  if (list[0] && ops.samePath(list[0], dir)) return;
+  ext.globalState.update('recent', [dir, ...list.filter(x => !ops.samePath(x, dir))].slice(0, 10));
+  trees.refreshGroup('recent');
+}
+
+// 그룹으로 묶기: 없음 · 종류 · 수정한 날짜. 모든 창에 같이 적용하고 기억한다
+A.groupBy = async () => {
+  const cur = ext.globalState.get('groupBy', 'none');
+  const pick = await vscode.window.showQuickPick([
+    { label: '묶지 않음', v: 'none' }, { label: '종류', v: 'type' }, { label: '수정한 날짜', v: 'date' },
+  ].map(x => ({ ...x, description: x.v === cur ? '지금' : '' })), { title: '그룹으로 묶기' });
+  if (!pick) return;
+  ext.globalState.update('groupBy', pick.v);
+  broadcast({ type: 'groupBy', mode: pick.v });
+};
+
+// 다른 앱으로 열기: Mac은 그 파일을 열 수 있는 앱 목록, Windows는 '연결 프로그램' 창
+A.openWith = async () => {
+  const f = selection().find(p => !isDirPath(p)) || selection()[0];
+  if (!f) return;
+  if (ops.isWin) { spawn('rundll32', ['shell32.dll,OpenAs_RunDLL', f], { detached: true, stdio: 'ignore' }).unref(); return; }
+  if (!ops.isMac) return status('이 운영체제에서는 지원하지 않습니다');
+  let apps = [];
+  try { apps = await ops.appsFor(f); } catch { /* 목록을 못 얻으면 찾아보기만 */ }
+  const pick = await vscode.window.showQuickPick([
+    ...apps.map((a, i) => ({ label: path.basename(a, '.app'), description: i === 0 ? '기본 앱' : path.dirname(a), app: a })),
+    { label: '$(folder-opened) 다른 앱 찾아보기…', browse: true },
+  ], { title: `다음으로 열기 - ${path.basename(f)}` });
+  if (!pick) return;
+  let app = pick.app;
+  if (pick.browse) {
+    const r = await vscode.window.showOpenDialog({ defaultUri: vscode.Uri.file('/Applications'), canSelectFiles: true, canSelectFolders: false, filters: { '앱': ['app'] }, openLabel: '열기' });
+    app = r && r[0].fsPath;
+  }
+  if (app) spawn('open', ['-a', app, f], { detached: true, stdio: 'ignore' }).unref();
+};
+
+// VS Code 탐색기에서 보기: 작업 영역 안의 항목이면 VS Code 탐색기에서 선택해 보여 준다
+A.revealInExplorer = arg => {
+  const p = arg?.path || (isBg(arg) ? cwd() : selection()[0] || cwd());
+  if (!p) return;
+  if (!vscode.workspace.getWorkspaceFolder(vscode.Uri.file(p))) return status('VS Code 작업 영역 밖의 항목입니다');
+  vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(p));
+};
+A.focusTree = () => vscode.commands.executeCommand('vsmdir.tree.focus');
 
 const viewOpts = () => ({ showHidden: !!cfg().get('showHidden'), showSystem: !!cfg().get('showSystem') });
 // 화면 모양: 격자, 영역별 글꼴·크기
-const AREAS = ['toolbar', 'pathbar', 'tree', 'list', 'status'];
+const AREAS = ['toolbar', 'pathbar', 'list', 'status'];
 const look = () => ({
   grid: !!cfg().get('showGrid'),
+  fkeyBar: cfg().get('showFunctionKeyBar') !== false,
+  typeColors: cfg().get('typeColors') !== false,
+  fkeys: fkeyBar(),
   fonts: Object.fromEntries(AREAS.map(a => [a, { family: String(cfg().get(`fonts.${a}.family`) || '').trim(), size: Number(cfg().get(`fonts.${a}.size`)) || 0 }])),
 });
 
-// 폴더 트리 맨 위: 자주 쓰는 폴더, 그 아래 드라이브(볼륨)
 // ---------------------------------------------------------------- 즐겨찾기
 // 처음에는 홈·바탕 화면·문서·다운로드·사진을 넣어 두고, 사용자가 더하고 뺀다
 const SPECIAL = [['홈', 'home', ''], ['바탕 화면', 'device-desktop', 'Desktop'], ['문서', 'file-text', 'Documents'],
@@ -702,7 +910,7 @@ function favorites() {
 }
 async function setFavorites(list) {
   await ext.globalState.update('favorites', list);
-  post({ type: 'roots', roots: treeRoots() });
+  trees.refresh();
 }
 // 대상: 트리에서 우클릭한 폴더 → 목록에서 우클릭한 폴더 → 커서의 폴더 → 지금 폴더
 function folderArg(arg) {
@@ -802,15 +1010,28 @@ A.removeFavorite = async arg => {
   await setFavorites(favorites().filter(x => !ops.samePath(x, p)));
 };
 
-function treeRoots() {
+// 사이드바 트리의 뿌리
+//  - fs(전체 파일 시스템): '드라이브' 묶음과 '즐겨찾기' 묶음. 목록 폴더를 표시할 때는 드라이브 쪽을 먼저 찾는다
+//  - ws(VS Code 작업 영역): 지금 창의 작업 영역 폴더. 저장하지 않고 창마다 바뀐다
+//  묶음 순서는 Finder 사이드바처럼 즐겨찾기 → 최근 폴더 → 드라이브. rank 는 목록 폴더를 찾을 때의 우선순위
+function treeGroups(mode) {
+  if (mode === 'ws') return [{ id: 'ws', roots: (vscode.workspace.workspaceFolders || []).map(w => ({ label: w.name, icon: 'root-folder', path: w.uri.fsPath, ws: true })) }];
+  return [{ id: 'fav', label: '즐겨찾기', icon: 'star-full', rank: 1, roots: favRoots() },
+    { id: 'recent', label: '최근 폴더', icon: 'history', rank: 2, roots: recentRoots() },
+    { id: 'drive', label: '드라이브', icon: 'server', rank: 0, roots: driveRoots() }];
+}
+function recentRoots() {
+  return ext.globalState.get('recent', []).filter(p => fs.existsSync(p)).map(p => ({ label: path.basename(p) || p, icon: 'folder', path: p, recent: true }));
+}
+function favRoots() {
   const home = os.homedir();
-  // 지금 창의 작업 폴더(workspace)는 늘 맨 위에 둔다. 저장하지 않고 창마다 바뀐다
-  const ws = (vscode.workspace.workspaceFolders || []).map(w => ({ label: w.name, icon: 'root-folder', path: w.uri.fsPath, group: 'quick', ws: true }));
-  const fav = favorites().filter(p => fs.existsSync(p) && !ws.some(w => ops.samePath(w.path, p))).map(p => {
+  return favorites().filter(p => fs.existsSync(p)).map(p => {
     const k = SPECIAL.find(([, , rel]) => ops.samePath(path.join(home, rel), p));
-    return { label: k ? k[0] : path.basename(p) || p, icon: k ? k[1] : 'star-full', path: p, group: 'quick', fav: true };
+    return { label: k ? k[0] : path.basename(p) || p, icon: k ? k[1] : 'star-full', path: p, fav: true };
   });
-  const quick = [...ws, ...fav];
+}
+function driveRoots() {
+  const home = os.homedir();
   const seen = new Set();
   const drives = ops.drives().filter(d => {
     if (ops.samePath(d, home)) return false;
@@ -821,57 +1042,68 @@ function treeRoots() {
     return true;
   }).map(d => ({
     label: ops.isWin ? `${d.slice(0, 2)} 드라이브` : d === '/' ? (ops.isMac ? 'Macintosh HD' : '/') : path.basename(d),
-    icon: 'server', path: d, group: 'drive',
+    icon: 'server', path: d,
   }));
-  return [...quick, ...drives];
+  return drives;
 }
 
-async function onMessage(m) {
+async function onMessage(p, m) {
+  const v = views.get(p);
+  if (!v) return;
+  const reply = x => p.webview.postMessage(x);
   switch (m.type) {
     case 'ready': {
       const ws = vscode.workspace.workspaceFolders;
       const start = ws ? ws[0].uri.fsPath : os.homedir();
       const saved = ext.globalState.get('paths', []);
-      // 마지막으로 보던 폴더에서 다시 연다. 그 폴더가 없어졌으면 작업 폴더(없으면 홈)에서 연다
-      const ok = p => p && fs.existsSync(p);
-      const left = ok(saved[0]) ? saved[0] : start;
-      const paths = [left, ok(saved[1]) ? saved[1] : left];
-      const focus = pendingReveal?.name;
-      if (pendingReveal) { paths[0] = pendingReveal.dir; pendingReveal = null; }
-      // 패널별 탭: 없어진 폴더는 뺀다 (예전에 저장한 압축 파일 안 경로도 여기서 빠진다)
-      const tabs = (ext.globalState.get('tabs') || []).map(t => t && Array.isArray(t.list) ? { list: t.list.filter(ok), cur: t.cur } : null);
-      post({
-        type: 'init', layout: cfg().get('layout'), keys: keys(), paths, tabs, drives: ops.drives(), roots: treeRoots(),
-        sep: path.sep, platform: process.platform, ...viewOpts(), look: look(), iconTheme: panel && iconTheme.load(panel.webview),
-        focus, columns: ext.globalState.get('columns'), pdfjs: panel && panel.webview.asWebviewUri(vscode.Uri.joinPath(ext.extensionUri, 'media', 'pdfjs')).toString(),
+      // 마지막으로 보던 폴더에서 다시 연다. 그 폴더가 없어졌으면 작업 폴더(없으면 홈)에서 연다. 새 창은 연 창의 폴더에서
+      const ok = q => q && fs.existsSync(q);
+      const paths = [ok(v.start) ? v.start : ok(saved[0]) ? saved[0] : start];
+      const pend = p === panel ? pendingReveal : null;
+      const focus = pend?.name, noFocus = !!pend?.noFocus;
+      if (pend) { paths[0] = pend.dir; pendingReveal = null; }
+      // 탭: 없어진 폴더는 뺀다. 새 창은 탭 하나로 시작한다
+      const tabs = v.start ? [] : (ext.globalState.get('tabs') || []).map(t => t && Array.isArray(t.list) ? { list: t.list.filter(ok), cur: t.cur } : null);
+      reply({
+        type: 'init', keys: keys(), paths, tabs, drives: await driveInfo(), groupBy: ext.globalState.get('groupBy', 'none'),
+        sep: path.sep, platform: process.platform, ...viewOpts(), look: look(), iconTheme: iconTheme.load(p.webview),
+        focus, noFocus, columns: ext.globalState.get('columns'), pdfjs: p.webview.asWebviewUri(vscode.Uri.joinPath(ext.extensionUri, 'media', 'pdfjs')).toString(),
       });
       break;
     }
     case 'subdirs': {
       let dirs = [];
       try { dirs = await ops.subdirs(m.path); } catch { /* 열 수 없는 폴더 */ }
-      post({ type: 'subdirs', id: m.id, path: m.path, dirs });
+      reply({ type: 'subdirs', id: m.id, path: m.path, dirs });
       break;
     }
     case 'drop': drop(m.paths, m.dest, m.mode); break;
     case 'dropData': dropData(m.files, m.dest); break;
     case 'list':
       try {
-        const p = path.resolve(m.path);
-        const r = await ops.list(p);
-        post({ type: 'list', pane: m.pane, focusName: m.focusName, git: git.statusOf(r.path), ...r });
+        const r = await ops.list(path.resolve(m.path));
+        reply({ type: 'list', pane: m.pane, focusName: m.focusName, noFocus: m.noFocus, git: git.statusOf(r.path), sort: folderSort(r.path), disk: await diskOf(r.path), ...r });
+        p.title = path.basename(r.path) || r.path;       // Finder 창처럼 탭 제목에 폴더 이름
+        if (p === panel) trees.reveal(r.path);
+        watchDir(p, r.path);
+        addRecent(r.path);
+        // .gitignore 에 걸린 항목은 따로 알려 흐리게 그린다 (Git 확인이 느릴 수 있어 목록을 먼저 보낸다)
+        git.ignoredIn(r.path, r.entries.map(e => e.name)).then(names => names && reply({ type: 'ignored', pane: m.pane, path: r.path, names }));
       }
-      catch (e) { post({ type: 'error', pane: m.pane, message: e.message }); }
+      catch (e) { reply({ type: 'error', pane: m.pane, message: e.message }); }
       break;
     case 'state':
-      state = m;
-      ext.globalState.update('paths', m.panes.map(p => p.path));
+      v.state = m;
+      if (p === panel) state = m;
+      ext.globalState.update('paths', m.panes.map(q => q.path));
       if (m.tabs) ext.globalState.update('tabs', m.tabs);
       break;
     case 'columns': ext.globalState.update('columns', m.cols); break;
+    case 'folderSort': saveFolderSort(m.path, { k: m.key, asc: m.asc }); break;
     case 'openFile': openItem(m.path); break;
-    case 'preview': post({ type: 'preview', id: m.id, ...(await preview(m.path)) }); break;
-    case 'action': if (A[m.name]) A[m.name](m.arg); break;
+    case 'preview': reply({ type: 'preview', id: m.id, ...(await preview(p, m.path)) }); break;
+    case 'action': setCurrent(p); if (A[m.name]) A[m.name](m.arg); break;
+    case 'renameTo': setCurrent(p); await A.renameTo(m); break;
     case 'inputFocus': vscode.commands.executeCommand('setContext', 'vsmdir.inputFocus', m.value); break;
   }
 }
@@ -888,9 +1120,11 @@ function html(webview, media, codicons) {
 </head><body>
 <div id="toolbar"></div>
 <div id="main"><div id="panes"></div><div class="psplit"></div><div id="preview"></div></div>
+<div id="fkeys" hidden></div>
 <script nonce="${nonce}" src="${u(media, 'main.js')}"></script>
 <script nonce="${nonce}" src="${u(media, 'nav.js')}"></script>
 <script nonce="${nonce}" src="${u(media, 'extra.js')}"></script>
+<script nonce="${nonce}" src="${u(media, 'finder.js')}"></script>
 </body></html>`;
 }
 

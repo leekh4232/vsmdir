@@ -1,4 +1,4 @@
-// VSMdir 웹뷰: 경로 표시줄(주소 표시줄)과 폴더 트리. main.js 의 전역(vscode, $, go, panes …)을 쓴다
+// VSMdir 웹뷰: 경로 표시줄(주소 표시줄)과 끌어다 놓기. main.js 의 전역(vscode, $, go, panes …)을 쓴다
 
 // ---------------------------------------------------------------- 하위 폴더 요청
 const pendingDirs = new Map();
@@ -15,8 +15,6 @@ function onSubdirs(m) {
   if (r) { pendingDirs.delete(m.id); r(m.dirs || []); }
 }
 const samePath = (a, b) => (platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
-const withSep = s => (s.endsWith(sep) ? s : s + sep);
-const isUnder = (child, parent) => samePath(child, parent) || child.toLowerCase().startsWith(withSep(parent).toLowerCase());
 
 // ---------------------------------------------------------------- 드롭다운 (경로 표시줄용)
 let popup = null;
@@ -151,7 +149,7 @@ function wireCrumbs(p) {
     e.stopPropagation();
   });
   $('.btn-up', p.el).addEventListener('click', () => { setActive(p.i); goUp(p); focusPane(); });
-  $('.btn-tree', p.el).addEventListener('click', () => { setActive(p.i); toggleTree(p); });
+  $('.btn-tree', p.el).addEventListener('click', () => runAction(p, 'toggleTree'));
 }
 
 function editPath(p) {
@@ -163,205 +161,24 @@ function editPath(p) {
   input.select();
 }
 
-// ---------------------------------------------------------------- 폴더 트리
-// 노드: { name, path, icon, depth, group, expanded, children(null=아직 안 읽음), hidden, system }
-let treeRoots = [];
-const ui = vscode.getState() || {};      // 패널별 트리 열림·폭을 기억한다
+// ---------------------------------------------------------------- 화면 상태
+// 웹뷰 안에서만 쓰는 화면 상태(미리보기 창 열림·폭)를 기억한다
+const ui = vscode.getState() || {};
 const saveUi = () => vscode.setState(ui);
-ui.trees = ui.trees || [{ open: true, width: 230 }, { open: true, width: 230 }];
-
-function initTree(p) {
-  p.tree = p.tree || {
-    nodes: treeRoots.map(r => ({ name: r.label, path: r.path, icon: r.icon, depth: 0, group: r.group, fav: r.fav, ws: r.ws, expanded: false, children: null })),
-    flat: [], sel: null,
-  };
-}
-
-function flatten(p) {
-  const out = [];
-  const walk = (list) => {
-    for (const n of list) {
-      if (n.depth > 0 && !shown(n)) continue;
-      out.push(n);
-      if (n.expanded && n.children) walk(n.children);
-    }
-  };
-  walk(p.tree.nodes);
-  p.tree.flat = out;
-  return out;
-}
-
-function renderTree(p) {
-  if (!p.el) return;
-  const box = $('.tree', p.el);
-  const st = ui.trees[p.i];
-  p.el.classList.toggle('tree-open', st.open);
-  p.el.style.setProperty('--tree-w', st.width + 'px');
-  $('.btn-tree', p.el).classList.toggle('on', st.open);
-  if (!st.open) return;
-  initTree(p);
-  const flat = flatten(p);
-  // 위(자주 쓰는 폴더)와 아래(드라이브)를 따로 스크롤되는 두 영역에 나눠 그린다
-  if (!$('.tquick', box)) {
-    box.innerHTML = '<div class="tsec tquick"></div><div class="tsplit" title="끌어서 크기 조절"></div><div class="tsec tdrive"></div>';
-    wireTreeSplit(p);
-  }
-  // 높이를 조절한 적이 없으면 내용만큼 (최대 트리 높이의 40%)
-  $('.tquick', box).style.height = st.quickH ? st.quickH + 'px' : '';
-  const html = { quick: '', drive: '' };
-  let group = 'quick';
-  flat.forEach((n, i) => {
-    if (n.depth === 0) group = n.group === 'drive' ? 'drive' : 'quick';
-    const leaf = n.children && !n.children.some(shown);
-    // 들여쓰기는 깊이만큼 칸(.ind)을 넣어 만든다. 웹뷰 보안 정책이 style 속성을 막아 padding 으로는 안 된다
-    // 우클릭 메뉴(VS Code가 띄움)에 넘길 정보: 어느 폴더인지, 즐겨찾기·작업 폴더인지
-    const ctx = esc(JSON.stringify({ webviewSection: 'treeItem', path: n.path, isFavorite: !!n.fav, isWorkspace: !!n.ws, preventDefaultContextMenuItems: true }));
-    html[group] += `<div class="trow${n === p.tree.sel ? ' sel' : ''}${n.hidden || n.system ? ' dim' : ''}" data-i="${i}" data-vscode-context="${ctx}">`
-      + '<span class="ind"></span>'.repeat(n.depth)
-      + `<i class="codicon tchev codicon-chevron-${n.expanded ? 'down' : 'right'}${leaf ? ' leaf' : ''}"></i>`
-      + (n.depth ? iconHtml(n.name, true, n.expanded) : `<i class="codicon codicon-${n.icon || 'folder'}"></i>`)
-      + `<span class="tname">${esc(n.name)}</span></div>`;
-  });
-  $('.tquick', box).innerHTML = html.quick;
-  $('.tdrive', box).innerHTML = html.drive;
-  box.querySelector('.trow.sel')?.scrollIntoView({ block: 'nearest' });
-}
-
-// 두 영역 사이 경계선을 위아래로 끌어 위 영역 높이를 바꾼다
-function wireTreeSplit(p) {
-  const box = $('.tree', p.el);
-  $('.tsplit', box).addEventListener('mousedown', e => {
-    e.preventDefault();
-    const q = $('.tquick', box), startY = e.clientY, startH = q.offsetHeight;
-    const onMove = ev => {
-      const h = Math.round(Math.max(44, Math.min(box.clientHeight - 60, startH + ev.clientY - startY)));
-      ui.trees[p.i].quickH = h;
-      q.style.height = h + 'px';
-    };
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); saveUi(); };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  });
-}
-
-async function expand(p, n, open = true) {
-  if (open && !n.children) {
-    const dirs = await subdirs(n.path);
-    n.children = dirs.map(d => ({ name: d.name, path: join(n.path, d.name), icon: 'folder', depth: n.depth + 1, expanded: false, children: null, hidden: d.hidden, system: d.system }));
-  }
-  n.expanded = open;
-}
-
-// 목록이 다른 폴더로 옮겨 가면 트리도 그 폴더까지 펼쳐 표시한다. 드라이브 쪽 트리를 우선한다
-async function revealInTree(p) {
-  if (!p.el || !p.data || !ui.trees[p.i].open) return;
-  initTree(p);
-  const target = p.data.path, seq = p.revealSeq = (p.revealSeq || 0) + 1;
-  const cands = p.tree.nodes.filter(n => isUnder(target, n.path))
-    .sort((a, b) => (a.group === 'drive') - (b.group === 'drive') || a.path.length - b.path.length).reverse();
-  let n = cands[0];
-  if (!n) { p.tree.sel = null; return renderTree(p); }
-  while (!samePath(n.path, target)) {
-    await expand(p, n, true);
-    if (seq !== p.revealSeq) return;  // 그사이 다른 폴더로 옮겨 갔으면 그만둔다
-    const next = n.children.find(c => isUnder(target, c.path));
-    if (!next) break;
-    n = next;
-  }
-  p.tree.sel = n;
-  renderTree(p);
-}
-
-function wireTree(p) {
-  const box = $('.tree', p.el);
-  box.dataset.vscodeContext = '{"preventDefaultContextMenuItems":true}';
-  box.addEventListener('click', async e => {
-    setActive(p.i);
-    const row = e.target.closest('.trow');
-    if (!row) return;
-    const n = p.tree.flat[+row.dataset.i];
-    if (e.target.classList.contains('tchev')) {
-      await expand(p, n, !n.expanded);
-      renderTree(p);
-    } else {
-      p.tree.sel = n;
-      renderTree(p);
-      go(p, n.path);
-    }
-  });
-  // 우클릭: 메뉴는 VS Code가 띄운다. 어느 폴더의 메뉴인지 보이게 그 줄에 테두리를 그린다
-  box.addEventListener('contextmenu', e => {
-    setActive(p.i);
-    box.querySelector('.trow.ctx')?.classList.remove('ctx');
-    e.target.closest('.trow')?.classList.add('ctx');
-  });
-  const clearCtx = () => box.querySelector('.trow.ctx')?.classList.remove('ctx');
-  document.addEventListener('mousedown', clearCtx);
-  window.addEventListener('focus', clearCtx);
-  box.addEventListener('dblclick', async e => {
-    const row = e.target.closest('.trow');
-    if (!row || e.target.classList.contains('tchev')) return;
-    const n = p.tree.flat[+row.dataset.i];
-    await expand(p, n, !n.expanded);
-    renderTree(p);
-  });
-  // 키보드: ↑↓ 이동(목록도 따라감), → 펼치기·첫 하위로, ← 접기·상위로, Enter 목록으로 포커스
-  box.addEventListener('keydown', async e => {
-    const flat = p.tree.flat;
-    let i = flat.indexOf(p.tree.sel);
-    const n = flat[i];
-    if (e.key === 'ArrowDown') i = Math.min(flat.length - 1, i + 1);
-    else if (e.key === 'ArrowUp') i = Math.max(0, i - 1);
-    else if (e.key === 'ArrowRight' && n) {
-      if (!n.expanded) { await expand(p, n, true); renderTree(p); }
-      else if (n.children?.some(shown)) i += 1;
-    } else if (e.key === 'ArrowLeft' && n) {
-      if (n.expanded) { n.expanded = false; renderTree(p); }
-      else { for (let j = i - 1; j >= 0; j--) if (flat[j].depth < n.depth) { i = j; break; } }
-    } else if (e.key === 'Enter') { focusPane(); e.preventDefault(); e.stopPropagation(); return; }
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-    const target = p.tree.flat[i];
-    if (target && target !== p.tree.sel) { p.tree.sel = target; renderTree(p); go(p, target.path); }
-  });
-  // 트리와 목록 사이 경계선을 끌어 폭을 바꾼다
-  $('.splitter', p.el).addEventListener('mousedown', e => {
-    e.preventDefault();
-    const startX = e.clientX, startW = ui.trees[p.i].width;
-    const onMove = ev => {
-      const w = Math.max(120, Math.min(p.el.clientWidth * 0.6, startW + ev.clientX - startX));
-      ui.trees[p.i].width = Math.round(w);
-      p.el.style.setProperty('--tree-w', w + 'px');
-    };
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); saveUi(); fitCrumbs(p); };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  });
-}
-
-function toggleTree(p) {
-  ui.trees[p.i].open = !ui.trees[p.i].open;
-  saveUi();
-  renderTree(p);
-  revealInTree(p);
-  fitCrumbs(p);
-}
 
 // ---------------------------------------------------------------- 끌어다 놓기
-// 패널 사이: 표시한 항목(없으면 끈 항목)을 옮긴다. 같은 드라이브면 이동, 다른 드라이브면 복사 (탐색기와 같음)
+// 목록 안 폴더로: 표시한 항목(없으면 끈 항목)을 옮긴다. 같은 드라이브면 이동, 다른 드라이브면 복사 (탐색기와 같음)
 //   Ctrl(Mac은 Option)을 누르고 놓으면 복사, Shift(Mac은 Cmd)를 누르고 놓으면 이동
 // 탐색기·Finder에서 끌어온 파일: 경로를 알 수 있으면 같은 규칙으로, 모르면 내용을 받아 복사한다
 const DND = 'application/x-vsmdir';
 let dragPaths = null;
 
 function dropTarget(p, e) {
-  const row = e.target.closest('tr.row'), trow = e.target.closest('.trow');
+  const row = e.target.closest('tr.row');
   if (row) {
     const it = p.items[+row.dataset.i];
     if (it?.isDir) return { el: row, path: it.path };
   }
-  if (trow) return { el: trow, path: p.tree.flat[+trow.dataset.i].path };
   if (e.target.closest('.wrap') && p.data) return { el: $('.wrap', p.el), path: p.data.path };
   return null;
 }
