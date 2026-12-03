@@ -1,6 +1,36 @@
 # VSMdir 작업 지침
 
-Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS다(`extension.js`, `lib/*.js`, `media/*.js`).
+Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`extension.js`, `lib/*.js`, `media/*.js`)
+
+- 지금까지 한 작업과 남은 일은 `HISTORY.md`에 있음. 작업 전에 먼저 읽음
+- 작업을 마치면 `HISTORY.md`에 날짜별로 바뀐 내용과 남은 일을 덧붙임
+
+## 구조
+
+| 파일 | 역할 |
+|:--|:--|
+| `extension.js` | 명령 등록, 웹뷰 패널, 파일 작업(복사·이동·삭제·이름 바꾸기·일괄 이름 바꾸기·폴더 크기), 미리보기 데이터, 끌어다 놓기, 설정 감시 |
+| `lib/fsops.js` | 목록·하위 폴더·숨김/시스템 속성(Windows는 `dir /a:h`·`/a:s`), 드라이브, OS 클립보드, 폴더 크기 |
+| `lib/archive.js` | 자체 zip(ZIP64·CP949) · tar/tgz 파서. 가상 경로 `C:\a\b.zip\안\파일` |
+| `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태 |
+| `lib/icontheme.js` | 현재 파일 아이콘 테마 JSON을 읽어 웹뷰용 CSS 생성 |
+| `lib/keypresets.js` | 단축키 묶음 `MDIR`·`FINDER`. `vsmdir.keys`는 사용자가 덮어쓴 값만 담음 |
+| `media/main.js` | 웹뷰 본체: 패널·목록 그리기·키 처리·메시지 처리 |
+| `media/nav.js` | 경로 표시줄(드롭다운), 폴더 트리, 끌어다 놓기 |
+| `media/extra.js` | 탭·이동 기록, 필터, 미리보기 창, 폴더 비교, 폴더 크기 표시, Git 표시 |
+| `media/main.css` | 웹뷰 스타일 |
+
+- 웹뷰 스크립트는 `main.js` → `nav.js` → `extra.js` 순서로 읽는 일반 스크립트이며 전역을 공유함. `nav.js`가 `main.js`의 `vscode`를 쓰므로 순서를 바꾸지 않음
+- 웹뷰 CSP가 인라인 `style="…"` 속성을 막음. 스타일은 클래스나 `el.style.setProperty`·CSSOM으로 줌
+- 우클릭 메뉴는 `data-vscode-context`(`webviewSection`: `item`·`background`·`treeItem`)와 `package.json`의 `webview/context` 메뉴로 만듦
+- 새 동작을 넣을 때는 `package.json`(명령·`vsmdir.keys` 속성·메뉴), `lib/keypresets.js`(두 묶음 모두), `extension.js` 또는 웹뷰의 동작 표를 함께 고침
+
+## 시험
+
+- 문법 검사: `for f in extension.js lib/*.js media/*.js; do node --check $f; done`
+- 확장 쪽 동작은 `vscode` 모듈을 가짜 객체로 바꿔 `extension.js`를 불러와 시험했음(저장소에 보관하지 않음)
+- 웹뷰는 `acquireVsCodeApi`를 흉내 내는 html에 `media/*.js`를 넣고 Chrome headless로 화면을 찍어 확인했음
+- 실제 VS Code 확인: `code --extensionDevelopmentPath=<이 폴더>`로 개발용 창을 띄운 뒤 `Developer: Reload Window`
 
 ## README와 소개 페이지
 
@@ -8,19 +38,21 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS�
 |:--|:--|
 | `README.md` | Marketplace와 GitHub에 보이는 설명. 한눈에 보기 표, 사용 방법, 단축키 표(`<details>`), 설정 표 |
 | `docs/index.html` | GitHub Pages 소개 페이지 https://vsmdir.hossam.kr (`docs/CNAME`). 기능 카드는 짝수 개(지금 8개) |
-| `docs/llms.txt` · `robots.txt` · `sitemap.xml` | AI · 크롤러용. 기능·키·요구 버전이 바뀌면 `llms.txt`와 `index.html`의 JSON-LD도 맞춘다 |
-| `media/readme/*.png` · `docs/assets/*.png` | 스크린샷. 같은 그림을 두 곳에 둔다 |
+| `docs/llms.txt` · `robots.txt` · `sitemap.xml` | AI · 크롤러용. 기능·키·요구 버전이 바뀌면 `llms.txt`와 `index.html`의 JSON-LD도 맞춤 |
+| `media/readme/*.png` · `docs/assets/*.png` | 스크린샷. 같은 그림을 두 곳에 둠 |
 
-- 기능·단축키·설정이 바뀌면 README의 표와 소개 페이지 카드를 함께 고친다. 단축키 원본은 `lib/keypresets.js`, 설정 원본은 `package.json`의 `contributes.configuration`이다.
-- 바이브 코딩(Claude Code)으로 만든 확장이라는 안내를 README와 소개 페이지에서 빼지 않는다.
-- 스크린샷에는 실제 사용자 이름·폴더가 보이지 않게 예시 데이터로 만든 화면을 쓴다.
-- README는 PNG만 참조한다(vsce가 README 안의 SVG 이미지를 거부한다).
-- `docs/**`·`media/readme/**`·`scripts/**`는 `.vscodeignore`로 VSIX에서 빠진다.
+- 기능·단축키·설정이 바뀌면 README의 표와 소개 페이지 카드를 함께 고침. 단축키 원본은 `lib/keypresets.js`, 설정 원본은 `package.json`의 `contributes.configuration`
+- 바이브 코딩(Claude Code)으로 만든 확장이라는 안내를 README와 소개 페이지에서 빼지 않음
+- 스크린샷에는 실제 사용자 이름·폴더가 보이지 않게 예시 데이터로 꾸민 화면을 씀
+- README는 PNG만 참조함(vsce가 README 안의 SVG 이미지를 거부함)
+- `docs/**`·`media/readme/**`·`scripts/**`·`CLAUDE.md`·`HISTORY.md`는 `.vscodeignore`로 VSIX에서 빠짐
 
 ## 배포
 
-- **`main`에 push한 커밋 메시지에 `build`가 들어가면 Marketplace 배포가 시작된다** (`.github/workflows/build-and-publish.yml`). `rebuild` 같은 단어에도 걸리니 배포하지 않을 때는 이 글자를 넣지 않는다.
-- 메시지에 `major`·`minor`가 있으면 그 단위로, 없으면 `patch`로 버전을 올린다. 예: `feat: archive browsing (minor build)`
-- 인증은 Marketplace Trusted Publishing(`vsce publish --oidc`)이다. PAT 시크릿은 쓰지 않는다. 워크플로 파일 이름을 바꾸면 게시자 페이지의 정책도 고친다.
-- 배포는 사용자가 요청할 때만 한다. 배포 뒤 Marketplace에 새 버전이 보이는지 확인한다.
-- codicon 글꼴은 `npm run vendor`(`vscode:prepublish`)가 `node_modules`에서 `media/codicons/`로 복사한다. VSIX는 `--no-dependencies`로 만들어 `node_modules`를 넣지 않는다.
+- **`main`에 push한 커밋 메시지에 `build`가 들어가면 Marketplace 배포가 시작됨** (`.github/workflows/build-and-publish.yml`). `rebuild` 같은 단어에도 걸리니 배포하지 않을 때는 이 글자를 넣지 않음
+- 메시지에 `major`·`minor`가 있으면 그 단위로, 없으면 `patch`로 버전을 올림. 예: `feat: archive browsing (minor build)`
+- 버전 올림 커밋(`chore: release vX.Y.Z [skip ci]`)과 태그는 워크플로가 만듦. 배포 뒤에는 `git pull`로 받아 둠
+- 인증은 Marketplace Trusted Publishing(`vsce publish --oidc`). PAT 시크릿은 쓰지 않음. 정책은 게시자 `leekh`에 저장소 `leekh4232/vsmdir`·워크플로 `build-and-publish.yml`로 등록되어 있음. 워크플로 파일 이름을 바꾸면 정책도 고침
+- `--oidc`는 `@vscode/vsce` 4.x부터 있음. 3.x로 내리지 않음
+- 배포는 사용자가 요청할 때만 함. 배포 뒤 Marketplace에 새 버전이 보이는지 확인함
+- codicon 글꼴은 `npm run vendor`(`vscode:prepublish`)가 `node_modules`에서 `media/codicons/`로 복사함(`.gitignore` 대상). VSIX는 `--no-dependencies`로 만들어 `node_modules`를 넣지 않음
