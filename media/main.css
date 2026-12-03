@@ -180,6 +180,8 @@ body.preview-open .psplit { display: block; flex: none; width: 4px; margin-right
 .pvimg { display: flex; align-items: center; justify-content: center; min-height: 100%; padding: 8px; box-sizing: border-box; }
 .pvimg img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .pvmedia { width: 100%; margin-top: 12px; }
+.pvpdf { padding: 8px; }
+.pvpage { display: block; width: 100%; height: auto; margin: 0 auto 8px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
 .pvtext {
   margin: 0; padding: 8px 12px; white-space: pre-wrap; word-break: break-all; user-select: text;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 12px);

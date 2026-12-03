@@ -47,7 +47,8 @@
   },
   "devDependencies": {
     "@vscode/codicons": "^0.0.36",
-    "@vscode/vsce": "^4.1.1"
+    "@vscode/vsce": "^4.1.1",
+    "pdfjs-dist": "^6.5.438"
   },
   "contributes": {
     "commands": [
@@ -88,6 +89,41 @@
       {
         "command": "vsmdir.openWorkspace",
         "title": "VS Code 작업 영역으로 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.revealActive",
+        "title": "편집 중인 파일 위치로 이동",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.openInVSMdir",
+        "title": "VSMdir에서 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.searchInFolder",
+        "title": "이 폴더에서 검색",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.openBeside",
+        "title": "옆에 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.gitDiff",
+        "title": "Git 변경 내용 보기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.gitStage",
+        "title": "Git 스테이징",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.gitDiscard",
+        "title": "Git 변경 되돌리기",
         "category": "VSMdir"
       },
       {
@@ -358,7 +394,48 @@
       }
     ],
     "menus": {
+      "explorer/context": [
+        {
+          "command": "vsmdir.openInVSMdir",
+          "group": "navigation@99"
+        }
+      ],
       "webview/context": [
+        {
+          "command": "vsmdir.searchInFolder",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "0_workspace@2"
+        },
+        {
+          "command": "vsmdir.searchInFolder",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "0_workspace@2"
+        },
+        {
+          "command": "vsmdir.searchInFolder",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem'",
+          "group": "0_workspace@2"
+        },
+        {
+          "command": "vsmdir.openBeside",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isDir",
+          "group": "1_open@2.5"
+        },
+        {
+          "command": "vsmdir.gitDiff",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && hasGit && !isDir",
+          "group": "8_git@1"
+        },
+        {
+          "command": "vsmdir.gitStage",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && hasGit",
+          "group": "8_git@2"
+        },
+        {
+          "command": "vsmdir.gitDiscard",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && hasGit",
+          "group": "8_git@3"
+        },
         {
           "command": "vsmdir.openWorkspace",
           "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
@@ -614,6 +691,30 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "vsmdir.openInVSMdir",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.searchInFolder",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.openBeside",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.gitDiff",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.gitStage",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.gitDiscard",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
         {
           "command": "vsmdir.open",
           "when": "activeWebviewPanelId == 'vsmdir'"
@@ -1045,6 +1146,30 @@
             "openWorkspace": {
               "type": "string",
               "description": "VS Code 작업 영역으로 열기"
+            },
+            "revealActive": {
+              "type": "string",
+              "description": "편집 중인 파일 위치로 이동"
+            },
+            "searchInFolder": {
+              "type": "string",
+              "description": "이 폴더에서 검색"
+            },
+            "openBeside": {
+              "type": "string",
+              "description": "옆에 열기"
+            },
+            "gitDiff": {
+              "type": "string",
+              "description": "Git 변경 내용 보기"
+            },
+            "gitStage": {
+              "type": "string",
+              "description": "Git 스테이징"
+            },
+            "gitDiscard": {
+              "type": "string",
+              "description": "Git 변경 되돌리기"
             },
             "refresh": {
               "type": "string",

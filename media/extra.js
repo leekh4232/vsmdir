@@ -150,12 +150,48 @@ function onPreview(m) {
   else if (m.kind === 'video') body = `<video class="pvmedia" controls src="${esc(m.uri)}"></video>`;
   else if (m.kind === 'audio') body = `<audio class="pvmedia" controls src="${esc(m.uri)}"></audio>`;
   else if (m.kind === 'text') body = '<pre class="pvtext"></pre>';
+  else if (m.kind === 'pdf') body = '<div class="pvpdf"></div>';
   else if (m.kind === 'dir') body = `<div class="pvinfo">폴더 ${m.dirs.toLocaleString()}개 · 파일 ${m.files.toLocaleString()}개</div>`;
   else if (m.kind === 'error') body = `<div class="pvinfo err">${esc(m.message)}</div>`;
   else body = '<div class="pvinfo">미리 볼 수 없는 파일입니다</div>';
   const meta = [m.isDir ? '' : m.size != null ? fmtBytes(m.size) : '', m.mtime ? fmtDate(m.mtime) : ''].filter(Boolean).join(' · ');
   box.innerHTML = head + `<div class="pvbody">${body}</div><div class="pvmeta">${esc(meta)}${m.cut ? ' · 앞부분만 표시' : ''}</div>`;
   if (m.kind === 'text') $('.pvtext', box).textContent = m.text;     // 글은 textContent 로 넣어 HTML로 해석되지 않게 한다
+  if (m.kind === 'pdf') renderPdf(m, box);
+}
+
+// PDF: pdf.js(media/pdfjs, npm run vendor 로 복사)를 처음 쓸 때 불러와 앞쪽 몇 쪽을 그린다
+let pdfBase = '', pdfLib = null;
+const PDF_PAGES = 10;
+async function renderPdf(m, box) {
+  const host = $('.pvpdf', box), meta = $('.pvmeta', box);
+  try {
+    if (!pdfLib) {
+      pdfLib = await import(pdfBase + '/pdf.min.mjs');
+      pdfLib.GlobalWorkerOptions.workerSrc = pdfBase + '/pdf.worker.min.mjs';
+    }
+    const task = pdfLib.getDocument({
+      url: m.uri, isEvalSupported: false, disableRange: true, disableStream: true,
+      cMapUrl: pdfBase + '/cmaps/', cMapPacked: true, standardFontDataUrl: pdfBase + '/standard_fonts/', wasmUrl: pdfBase + '/wasm/',
+    });
+    const doc = await task.promise;
+    try {
+      const n = Math.min(doc.numPages, PDF_PAGES);
+      meta.textContent += ` · ${doc.numPages}쪽${doc.numPages > n ? ` · 앞 ${n}쪽만 표시` : ''}`;
+      for (let i = 1; i <= n && m.id === pvId; i++) {
+        const page = await doc.getPage(i);
+        const base = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: Math.max(0.1, (host.clientWidth - 16) / base.width) * devicePixelRatio });
+        const c = document.createElement('canvas');
+        c.className = 'pvpage';
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        host.appendChild(c);
+        await page.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: vp }).promise;
+      }
+    } finally { task.destroy(); }
+  } catch (e) {
+    if (m.id === pvId) host.innerHTML = `<div class="pvinfo err">PDF를 표시하지 못했습니다: ${esc(e.message || String(e))}</div>`;
+  }
 }
 function wirePreview() {
   $('.psplit').addEventListener('mousedown', e => {

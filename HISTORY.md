@@ -2,6 +2,32 @@
 
 AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
+## 2026-12-03 VS Code 연동·PDF·7z/rar
+
+### VS Code 연동
+
+- `revealActive` 편집 중인 파일 위치로 이동: 도구 모음 `현재 파일` 버튼과 팔레트. VSMdir 창이 앞에 있으면 `activeTextEditor`가 비므로 `onDidChangeActiveTextEditor`로 마지막 파일을 기억하고, 없으면 탭 그룹의 파일 탭을 씀
+- 창이 닫혀 있을 때는 `pendingReveal`을 init 의 `paths[0]`·`focus`로 넘겨 그 폴더로 시작함(따로 go를 보내면 저장된 경로의 목록 응답과 순서가 꼬일 수 있음)
+- `openInVSMdir`: VS Code 탐색기 우클릭(`explorer/context`) `VSMdir에서 열기`. 팔레트에서는 숨김
+- `searchInFolder`: `workbench.action.findInFiles`에 `filesToInclude`로 폴더 절대 경로를 넘김. 우클릭 메뉴(폴더 항목·빈 곳·트리) 두 번째 자리
+- `openBeside`: 표시한 파일(없으면 커서 파일)을 옆 칸에 고정 탭으로 엶. 기존 `편집기로 보기`는 커서 파일 하나를 미리보기 탭으로 엶
+- Git: `gitDiff`(작업 트리 변경은 인덱스↔파일, 스테이징만 된 것은 HEAD↔인덱스, 새 파일은 그냥 엶), `gitStage`(`repo.add`), `gitDiscard`(모달 확인 뒤 `repo.clean`, 새 파일은 삭제됨). 폴더를 고르면 그 아래 바뀐 파일 전체. 우클릭 메뉴는 웹뷰 컨텍스트 `hasGit`일 때만 보임
+
+### PDF·압축 파일
+
+- PDF 미리보기: `pdfjs-dist` 6.x legacy 빌드를 `scripts/vendor.mjs`가 `media/pdfjs/`로 복사(cmaps·standard_fonts·wasm 포함). 웹뷰가 처음 PDF를 볼 때 `import()`로 불러와 앞 10쪽을 캔버스에 그림
+- CSP에 `script-src ${cspSource} 'wasm-unsafe-eval'`, `worker-src blob: ${cspSource}`, `connect-src ${cspSource}`를 더함. 리소스가 다른 출처라 pdf.js가 blob 워커로 감싸서 띄움
+- pdf.js 6에는 `PDFDocumentProxy.destroy`가 없음. 로딩 작업(`getDocument()` 반환값)의 `destroy()`를 씀
+- 7z·rar: `lib/archive.js`가 `ops.extract`(Windows `System32\tar.exe`, macOS `tar` = bsdtar)로 `%TEMP%\vsmdir\x-<이름>-<mtime>`에 통째로 풀고 그 폴더를 목록으로 씀. 2GB 넘으면 거부, 암호 파일은 오류 안내
+- VSIX 크기 2.66MB(pdf.js 포함)
+
+### 시험
+
+- 가짜 vscode·Git API로 `revealActive`(창 닫힘 → init 경로·focus), `openInVSMdir`, `searchInFolder`, `gitDiff` 세 경우, `gitStage`·`gitDiscard`(폴더 안 파일 포함, 취소·확인), 저장소 밖 경로를 시험함
+- 한글 이름 7z를 Bandizip으로 만들어 목록·하위 폴더·꺼내기를 확인함. 깨진 rar는 오류 문구 확인. 정상 rar는 만들 도구가 없어 시험하지 못함
+- PDF: 확장과 같은 CSP, 다른 포트의 리소스 서버(다른 출처 흉내)에서 실제 `renderPdf` 코드로 한글 PDF 2쪽을 그려 캔버스 그림을 확인함
+- 실제 VS Code에서는 아직 확인하지 않음. 특히 VS Code 웹뷰 리소스에서 pdf.js 워커가 뜨는지, 작업 영역 밖 폴더 검색이 되는지는 실제 창에서 봐야 함
+
 ## 2026-12-03 명령 팔레트 단축키 안내
 
 - VS Code 단축키로 등록한 것은 `vsmdir.toggle`(`Ctrl+Alt+M`) 하나뿐임. 팔레트의 `VSMdir: 열기/닫기` 옆에 이 키가 이미 표시됨
@@ -68,5 +94,5 @@ AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
 - Git 표시, 압축 파일, 미리보기, 탐색기에서 끌어다 놓기, 우클릭 메뉴는 실제 VS Code에서 사용자가 확인한 기록이 없음. 문제 보고가 오면 이 항목부터 의심함
 - GitHub Actions의 Node 20 경고: 다음 배포 때 `actions/checkout`·`setup-node`·`upload-artifact`를 Node 24 버전으로 올림. `softprops/action-gh-release`는 Node 24 지원 버전을 확인한 뒤 올림. NotePDF 저장소도 같이 맞춤
-- 알려진 제한: PDF 미리보기 없음, 7z·rar 안 탐색 불가, 압축 파일에서 이동은 복사로 처리, Finder 묶음 `Mod+W`는 VSMdir 탭을 닫음
+- 알려진 제한: PDF 미리보기는 앞 10쪽까지, 암호 걸린 압축 파일은 열 수 없음, 압축 파일에서 이동은 복사로 처리, Finder 묶음 `Mod+W`는 VSMdir 탭을 닫음
 - 시험용 코드(가짜 vscode 모듈 시험, 웹뷰 흉내 html, 스크린샷용 demo html)는 임시 폴더에만 있었고 저장소에 없음. 스크린샷을 다시 찍으려면 새로 만들어야 함

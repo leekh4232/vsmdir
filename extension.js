@@ -143,6 +143,19 @@ A.view = async () => {
   if (arc.inside(p)) { try { p = await arc.extractTemp(p); } catch (e) { return err(e); } }
   vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: true, viewColumn: vscode.ViewColumn.Beside });
 };
+// 옆에 열기: 표시한 파일(없으면 커서의 파일)을 모두 편집기 옆 칸에 고정 탭으로 연다
+A.openBeside = async () => {
+  const files = selection().filter(p => !isDirPath(p));
+  if (!files.length) return vscode.window.setStatusBarMessage('VSMdir: 열 파일을 고르세요', 3000);
+  for (let p of files) {
+    if (arc.inside(p)) { try { p = await arc.extractTemp(p); } catch (e) { err(e); continue; } }
+    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: false, viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+  }
+};
+function isDirPath(p) {
+  if (arc.inside(p)) return false;
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
 A.openExternal = () => selection().forEach(p => vscode.env.openExternal(vscode.Uri.file(p)));
 
 A.copy = async () => { const s = selection(); if (s.length) transfer(s, await pickFolder(`복사 - ${s.length}개 항목`), false); };
@@ -594,6 +607,7 @@ async function preview(p) {
     const uri = () => panel.webview.asWebviewUri(vscode.Uri.file(p)).toString();
     if (IMG.includes(x)) return { ...info, kind: 'image', uri: uri() };
     if (MEDIA[x]) return { ...info, kind: MEDIA[x], uri: uri() };
+    if (x === '.pdf') return { ...info, kind: 'pdf', uri: uri() };      // 웹뷰에서 pdf.js 로 그린다
     // 글 파일: 앞부분 64KB만 읽고, NUL 문자가 있으면 이진 파일로 본다
     const fh = await fs.promises.open(p, 'r');
     const buf = Buffer.alloc(Math.min(st.size, 65536));
@@ -616,7 +630,9 @@ const MENU = [
   ['compress', 'file-zip', 'ZIP 파일로 압축'], ['compressMove', 'file-zip', '압축 후 원본 삭제'], ['extract', 'package', '압축 풀기'],
   ['mcd', 'list-tree', 'MCD - 폴더 찾아 이동'], ['qcd', 'bookmark', 'QCD - 자주 가는 폴더'], ['find', 'search', '파일 찾기'],
   ['cmdline', 'terminal-cmd', '명령 실행'], ['terminal', 'terminal', '터미널 보기'],
-  ['openWorkspace', 'root-folder', 'VS Code 작업 영역으로 열기'],
+  ['openWorkspace', 'root-folder', 'VS Code 작업 영역으로 열기'], ['revealActive', 'target', '편집 중인 파일 위치로 이동'],
+  ['searchInFolder', 'search-fuzzy', '이 폴더에서 검색'], ['openBeside', 'split-horizontal', '옆에 열기'],
+  ['gitDiff', 'git-compare', 'Git 변경 내용 보기'], ['gitStage', 'add', 'Git 스테이징'], ['gitDiscard', 'discard', 'Git 변경 되돌리기'],
   ['copyPath', 'link', '경로 복사'], ['reveal', 'folder-opened', ops.isMac ? 'Finder에서 보기' : '파일 탐색기에서 표시'],
   ['props', 'info', ops.isMac ? '정보 가져오기' : '속성'], ['toggleLayout', 'split-horizontal', '단일·듀얼 패널 전환'],
   ['refresh', 'refresh', '새로 고침'], ['addFavorite', 'star-add', '즐겨찾기에 추가'], ['toggleGrid', 'table', '격자 보이기 켜기·끄기'], ['toggleTree', 'layout-sidebar-left', '폴더 트리 열기·닫기'],
@@ -657,6 +673,8 @@ function activate(context) {
   reg('vsmdir.trash', a => A.delete(a));
   reg('vsmdir.revealMac', a => A.reveal(a));
   reg('vsmdir.propsMac', a => A.props(a));
+  // VS Code 탐색기 우클릭: VSMdir에서 열기
+  reg('vsmdir.openInVSMdir', uri => (uri?.fsPath ? revealPath(uri.fsPath) : A.revealActive()));
 
   // Git 상태가 바뀌면 보고 있는 폴더의 표시를 다시 보낸다
   git.init(() => {
@@ -675,6 +693,7 @@ function activate(context) {
       if (e.affectsConfiguration('vsmdir.showGrid') || e.affectsConfiguration('vsmdir.fonts')) post({ type: 'look', ...look() });
       if (e.affectsConfiguration('vsmdir.showHidden') || e.affectsConfiguration('vsmdir.showSystem')) post({ type: 'view', ...viewOpts() });
     }),
+    vscode.window.onDidChangeActiveTextEditor(ed => { if (ed?.document.uri.scheme === 'file') lastEditorFile = ed.document.uri.fsPath; }),
     vscode.window.onDidCloseTerminal(t => { for (const [k, v] of terminals) if (v === t) terminals.delete(k); }),
   );
 }
@@ -751,6 +770,66 @@ A.openWorkspace = async arg => {
   }
   vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: pick.id === 'new' });
 };
+// 폴더 안에서 검색: VS Code '파일에서 찾기'를 이 폴더로 범위를 좁혀 연다 (작업 영역 밖 폴더도 절대 경로로 찾는다)
+A.searchInFolder = arg => {
+  const dir = folderArg(arg);
+  if (!dir) return;
+  if (arc.inside(dir)) return vscode.window.setStatusBarMessage('VSMdir: 압축 파일 안에서는 검색할 수 없습니다', 3000);
+  vscode.commands.executeCommand('workbench.action.findInFiles', { filesToInclude: dir, triggerSearch: false });
+};
+
+// 편집 중인 파일 위치로 이동. VSMdir 창이 앞에 있으면 activeTextEditor 가 없으므로 마지막 편집기 파일을 기억해 둔다
+let lastEditorFile = null, pendingReveal = null;
+function editorFile() {
+  const ed = vscode.window.activeTextEditor;
+  if (ed && ed.document.uri.scheme === 'file') return ed.document.uri.fsPath;
+  if (lastEditorFile && fs.existsSync(lastEditorFile)) return lastEditorFile;
+  for (const g of vscode.window.tabGroups.all) {
+    const u = g.activeTab?.input?.uri;
+    if (u?.scheme === 'file' && fs.existsSync(u.fsPath)) return u.fsPath;
+  }
+  return null;
+}
+// 폴더면 그 폴더로, 파일이면 그 파일이 든 폴더로 가서 커서를 그 파일에 둔다
+async function revealPath(p) {
+  const dir = isDirPath(p) ? p : path.dirname(p), name = dir === p ? undefined : path.basename(p);
+  if (panel) { go(dir, state.active, name); panel.reveal(panel.viewColumn); return; }
+  pendingReveal = { dir, name };          // 창을 새로 열면 init 에서 이 폴더로 시작한다
+  await openPanel();
+}
+A.revealActive = () => {
+  const f = editorFile();
+  if (!f) return vscode.window.setStatusBarMessage('VSMdir: 편집기에 열린 파일이 없습니다', 3000);
+  return revealPath(f);
+};
+
+// Git: 변경 내용 보기·스테이징·변경 되돌리기 (VS Code 내장 Git 확장 API)
+A.gitDiff = async () => {
+  const c = pane()?.cur;
+  if (!c || c.up || isDirPath(c.path) || arc.inside(c.path)) return;
+  const d = git.diffOf(c.path);
+  const opts = { preview: true, viewColumn: vscode.ViewColumn.Beside };
+  if (d) vscode.commands.executeCommand('vscode.diff', d.left, d.right, d.title, opts);
+  else vscode.commands.executeCommand('vscode.open', vscode.Uri.file(c.path), opts);     // 새 파일은 비교할 원본이 없다
+};
+A.gitStage = async () => {
+  const groups = git.changesUnder(selection()).filter(g => g.work.length);
+  if (!groups.length) return vscode.window.setStatusBarMessage('VSMdir: 스테이징할 변경이 없습니다', 3000);
+  try { for (const g of groups) await g.repo.add(g.work); } catch (e) { return err(e); }
+  vscode.window.setStatusBarMessage(`VSMdir: ${groups.reduce((n, g) => n + g.work.length, 0)}개 파일을 스테이징했습니다`, 3000);
+};
+A.gitDiscard = async () => {
+  const groups = git.changesUnder(selection()).filter(g => g.work.length);
+  if (!groups.length) return vscode.window.setStatusBarMessage('VSMdir: 되돌릴 변경이 없습니다', 3000);
+  const files = groups.flatMap(g => g.work);
+  const list = files.slice(0, 10).map(f => path.basename(f)).join(', ') + (files.length > 10 ? ` 외 ${files.length - 10}개` : '');
+  const ok = await vscode.window.showWarningMessage(`파일 ${files.length}개의 변경을 되돌릴까요?`,
+    { modal: true, detail: `${list}\n\n되돌린 변경은 복구할 수 없습니다. 아직 Git에 없는 새 파일은 삭제됩니다.` }, '변경 되돌리기');
+  if (ok !== '변경 되돌리기') return;
+  try { for (const g of groups) await g.repo.clean(g.work); } catch (e) { return err(e); }
+  refresh();
+};
+
 A.removeFavorite = async arg => {
   const p = arg?.path || cwd();
   await setFavorites(favorites().filter(x => !ops.samePath(x, p)));
@@ -790,12 +869,15 @@ async function onMessage(m) {
       const ok = p => p && fs.existsSync(p);
       const left = ok(saved[0]) ? saved[0] : start;
       const paths = [left, ok(saved[1]) ? saved[1] : left];
+      const focus = pendingReveal?.name;
+      if (pendingReveal) { paths[0] = pendingReveal.dir; pendingReveal = null; }
       // 패널별 탭: 없어진 폴더는 뺀다 (압축 파일 안 경로는 압축 파일이 있으면 둔다)
       const okv = p => ok(p) || !!arc.split(p);
       const tabs = (ext.globalState.get('tabs') || []).map(t => t && Array.isArray(t.list) ? { list: t.list.filter(okv), cur: t.cur } : null);
       post({
         type: 'init', layout: cfg().get('layout'), keys: keys(), paths, tabs, drives: ops.drives(), roots: treeRoots(),
         sep: path.sep, platform: process.platform, ...viewOpts(), look: look(), iconTheme: panel && iconTheme.load(panel.webview),
+        focus, pdfjs: panel && panel.webview.asWebviewUri(vscode.Uri.joinPath(ext.extensionUri, 'media', 'pdfjs')).toString(),
       });
       break;
     }
@@ -832,7 +914,7 @@ function html(webview, media, codicons) {
   const nonce = Math.random().toString(36).slice(2);
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${webview.cspSource}; img-src ${webview.cspSource}; media-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src ${webview.cspSource}; img-src ${webview.cspSource}; media-src ${webview.cspSource}; style-src ${webview.cspSource} 'nonce-${nonce}'; script-src 'nonce-${nonce}' ${webview.cspSource} 'wasm-unsafe-eval'; worker-src blob: ${webview.cspSource}; connect-src ${webview.cspSource};">
 <link rel="stylesheet" href="${u(codicons, 'codicon.css')}">
 <link rel="stylesheet" href="${u(media, 'main.css')}">
 <style nonce="${nonce}" id="fi-css"></style>

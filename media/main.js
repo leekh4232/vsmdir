@@ -15,7 +15,7 @@ const visible = () => (layout === 'dual' ? panes : [panes[0]]);
 // ---------------------------------------------------------------- 도구 모음
 const BUTTONS = [
   ['refresh', 'refresh', '', '새로 고침'], ['|'],
-  ['openWorkspace', 'root-folder', '작업 영역'], ['|'],
+  ['openWorkspace', 'root-folder', '작업 영역'], ['revealActive', 'target', '현재 파일'], ['|'],
   ['copy', 'copy', '복사'], ['move', 'arrow-right', '이동'], ['delete', 'trash', '삭제'],
   ['rename', 'edit', '이름'], ['mkdir', 'new-folder', '새 폴더'], ['|'],
   ['compress', 'file-zip', '압축'], ['extract', 'package', '풀기'], ['|'],
@@ -238,7 +238,7 @@ function render(p) {
   if (!p.el || !p.data) return;
   const body = $('tbody', p.el);
   body.innerHTML = p.items.map((e, i) => {
-    const ctx = esc(JSON.stringify({ webviewSection: 'item', isDir: !!e.isDir && !e.up, isArchive: !e.isDir && ARCH.includes(e.name.split('.').pop().toLowerCase()), preventDefaultContextMenuItems: true }));
+    const ctx = esc(JSON.stringify({ webviewSection: 'item', isDir: !!e.isDir && !e.up, isArchive: !e.isDir && ARCH.includes(e.name.split('.').pop().toLowerCase()), hasGit: !!gitOf(p, e), preventDefaultContextMenuItems: true }));
     const g = gitOf(p, e), c = p.cmp?.get(nkey(e.name));
     return `<tr class="row${i === p.cur ? ' cur' : ''}${p.marked.has(i) ? ' mark' : ''}${e.hidden || e.system ? ' hid' : ''}" data-i="${i}" draggable="${!e.up}" data-vscode-context="${ctx}">`
       + `<td class="c-name${c ? ' cmp-' + c : ''}"><span class="name${g ? ' git-' + GIT_CLS[g.c] : ''}">${e.up ? '<i class="codicon codicon-arrow-up"></i>' : iconHtml(e.name, e.isDir, false, icon(e))}<span class="nm">${esc(e.name)}</span>`
@@ -289,8 +289,8 @@ function enter(p, i = p.cur) {
   if (!e) return;
   if (e.up) return goUp(p);
   if (e.isDir && !(platform === 'darwin' && e.name.endsWith('.app'))) return go(p, e.path);
-  // zip·tar·tgz 는 폴더처럼 들어간다 (기본 앱으로 열려면 우클릭 메뉴의 '기본 앱으로 열기')
-  if (/\.(zip|tar|tgz|tar\.gz)$/i.test(e.name)) return go(p, e.path);
+  // zip·tar·tgz·7z·rar 는 폴더처럼 들어간다 (기본 앱으로 열려면 우클릭 메뉴의 '기본 앱으로 열기')
+  if (/\.(zip|tar|tgz|tar\.gz|7z|rar)$/i.test(e.name)) return go(p, e.path);
   vscode.postMessage({ type: 'openFile', path: e.path });
 }
 
@@ -426,7 +426,7 @@ function sendState(now) {
 // ---------------------------------------------------------------- 확장에서 오는 메시지
 window.addEventListener('message', ({ data: m }) => {
   if (m.type === 'init') {
-    layout = m.layout; sep = m.sep; platform = m.platform;
+    layout = m.layout; sep = m.sep; platform = m.platform; pdfBase = m.pdfjs;
     showHidden = m.showHidden; showSystem = m.showSystem; treeRoots = m.roots;
     setIconTheme(m.iconTheme);
     applyLook(m.look);
@@ -437,7 +437,7 @@ window.addEventListener('message', ({ data: m }) => {
     buildPanes();
     wirePreview();
     setPreviewOpen(ui.preview.open);
-    m.paths.forEach((path, i) => go(panes[i], path));
+    m.paths.forEach((path, i) => go(panes[i], path, i === 0 ? m.focus : undefined));   // focus: '편집 중인 파일 위치'로 열었을 때
   } else if (m.type === 'list') {
     const p = panes[m.pane];
     const prev = p.data && p.data.path;

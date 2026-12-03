@@ -11,8 +11,8 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 |:--|:--|
 | `extension.js` | 명령 등록, 웹뷰 패널, 파일 작업(복사·이동·삭제·이름 바꾸기·일괄 이름 바꾸기·폴더 크기), 미리보기 데이터, 끌어다 놓기, 설정 감시 |
 | `lib/fsops.js` | 목록·하위 폴더·숨김/시스템 속성(Windows는 `dir /a:h`·`/a:s`), 드라이브, OS 클립보드, 폴더 크기 |
-| `lib/archive.js` | 자체 zip(ZIP64·CP949) · tar/tgz 파서. 가상 경로 `C:\a\b.zip\안\파일` |
-| `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태 |
+| `lib/archive.js` | 자체 zip(ZIP64·CP949) · tar/tgz 파서. 7z·rar는 운영체제 bsdtar로 임시 폴더에 풀어 읽음. 가상 경로 `C:\a\b.zip\안\파일` |
+| `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태, 스테이징·되돌리기 대상, 비교 대상 |
 | `lib/icontheme.js` | 현재 파일 아이콘 테마 JSON을 읽어 웹뷰용 CSS 생성 |
 | `lib/keypresets.js` | 단축키 묶음 `MDIR`·`FINDER`. `vsmdir.keys`는 사용자가 덮어쓴 값만 담음 |
 | `media/main.js` | 웹뷰 본체: 패널·목록 그리기·키 처리·메시지 처리 |
@@ -55,4 +55,4 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 - 인증은 Marketplace Trusted Publishing(`vsce publish --oidc`). PAT 시크릿은 쓰지 않음. 정책은 게시자 `leekh`에 저장소 `leekh4232/vsmdir`·워크플로 `build-and-publish.yml`로 등록되어 있음. 워크플로 파일 이름을 바꾸면 정책도 고침
 - `--oidc`는 `@vscode/vsce` 4.x부터 있음. 3.x로 내리지 않음
 - 배포는 사용자가 요청할 때만 함. 배포 뒤 Marketplace에 새 버전이 보이는지 확인함
-- codicon 글꼴은 `npm run vendor`(`vscode:prepublish`)가 `node_modules`에서 `media/codicons/`로 복사함(`.gitignore` 대상). VSIX는 `--no-dependencies`로 만들어 `node_modules`를 넣지 않음
+- codicon 글꼴과 pdf.js는 `npm run vendor`(`vscode:prepublish`)가 `node_modules`에서 `media/codicons/`·`media/pdfjs/`로 복사함(`.gitignore` 대상). 처음 받은 뒤에는 `npm ci && npm run vendor`를 실행함. VSIX는 `--no-dependencies`로 만들어 `node_modules`를 넣지 않음
