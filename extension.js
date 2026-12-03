@@ -642,7 +642,8 @@ A.menu = async () => {
   if (pick.id === 'keys') return vscode.commands.executeCommand('workbench.action.openSettings', 'vsmdir.keys');
   A[pick.id]();
 };
-A.help = A.menu;
+// 명령 팔레트의 '단축키·메뉴 보기': 창이 닫혀 있으면 먼저 연다
+A.help = async () => { if (!panel) await openPanel(); return A.menu(); };
 
 // ---------------------------------------------------------------- 웹뷰
 function activate(context) {

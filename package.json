@@ -217,7 +217,7 @@
       },
       {
         "command": "vsmdir.help",
-        "title": "도움말",
+        "title": "단축키·메뉴 보기",
         "category": "VSMdir"
       },
       {
@@ -728,6 +728,14 @@
         },
         {
           "command": "vsmdir.menu",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.show",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.openWorkspace",
           "when": "activeWebviewPanelId == 'vsmdir'"
         },
         {
