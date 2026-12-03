@@ -11,7 +11,6 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 |:--|:--|
 | `extension.js` | 명령 등록, 웹뷰 패널, 파일 작업(복사·이동·삭제·이름 바꾸기·일괄 이름 바꾸기·폴더 크기), 미리보기 데이터, 끌어다 놓기, 설정 감시 |
 | `lib/fsops.js` | 목록·하위 폴더·숨김/시스템 속성(Windows는 `dir /a:h`·`/a:s`), 드라이브, OS 클립보드, 폴더 크기 |
-| `lib/archive.js` | 자체 zip(ZIP64·CP949) · tar/tgz 파서. 7z·rar는 운영체제 bsdtar로 임시 폴더에 풀어 읽음. 가상 경로 `C:\a\b.zip\안\파일` |
 | `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태, 스테이징·되돌리기 대상, 비교 대상 |
 | `lib/icontheme.js` | 현재 파일 아이콘 테마 JSON을 읽어 웹뷰용 CSS 생성 |
 | `lib/keypresets.js` | 단축키 묶음 `MDIR`·`FINDER`. `vsmdir.keys`는 사용자가 덮어쓴 값만 담음 |
@@ -50,7 +49,7 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 ## 배포
 
 - **`main`에 push한 커밋 메시지에 `build`가 들어가면 Marketplace 배포가 시작됨** (`.github/workflows/build-and-publish.yml`). `rebuild` 같은 단어에도 걸리니 배포하지 않을 때는 이 글자를 넣지 않음
-- 메시지에 `major`·`minor`가 있으면 그 단위로, 없으면 `patch`로 버전을 올림. 예: `feat: archive browsing (minor build)`
+- 메시지에 `major`·`minor`가 있으면 그 단위로, 없으면 `patch`로 버전을 올림. 예: `feat: folder compare (minor build)`
 - 버전 올림 커밋(`chore: release vX.Y.Z [skip ci]`)과 태그는 워크플로가 만듦. 배포 뒤에는 `git pull`로 받아 둠
 - 인증은 Marketplace Trusted Publishing(`vsce publish --oidc`). PAT 시크릿은 쓰지 않음. 정책은 게시자 `leekh`에 저장소 `leekh4232/vsmdir`·워크플로 `build-and-publish.yml`로 등록되어 있음. 워크플로 파일 이름을 바꾸면 정책도 고침
 - `--oidc`는 `@vscode/vsce` 4.x부터 있음. 3.x로 내리지 않음

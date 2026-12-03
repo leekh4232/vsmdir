@@ -116,16 +116,22 @@ tr.row.drop td, .trow.drop { background: var(--vscode-list-dropBackground, var(-
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th {
   position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); text-align: left; font-weight: normal;
-  opacity: .85; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border); cursor: pointer; white-space: nowrap;
+  opacity: .85; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border); cursor: pointer; white-space: nowrap; user-select: none;
 }
 th:hover { background: var(--vscode-list-hoverBackground); }
 th .codicon { font-size: 12px; vertical-align: middle; }
-th.c-name { width: 46%; } th.c-date { width: 20%; } th.c-type { width: 20%; } th.c-size { width: 14%; text-align: right; }
 td { padding: 3px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-td.c-size { text-align: right; font-variant-numeric: tabular-nums; }
+th.c-size, td.c-size { text-align: right; }
+td.c-size { font-variant-numeric: tabular-nums; }
+/* 열 너비는 main.js(sizeCols)가 px로 준다. 끝의 빈 열이 남는 자리를 채운다 */
+th.c-fill { cursor: default; }
+th.c-fill:hover { background: var(--vscode-editor-background); }
+th .rz { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
+th .rz:hover { background: var(--vscode-focusBorder); opacity: .6; }
+th.moving { opacity: .4; }
+th.drop-l { box-shadow: inset 2px 0 var(--vscode-focusBorder); }
+th.drop-r { box-shadow: inset -2px 0 var(--vscode-focusBorder); }
 td.dim { opacity: .7; }
-/* 폭이 좁은 패널(듀얼 화면 등)에서는 유형 열을 숨긴다 */
-@container (max-width: 560px) { .c-type { display: none; } th.c-name { width: 58%; } th.c-date { width: 26%; } th.c-size { width: 16%; } }
 
 tr.row:hover td { background: var(--vscode-list-hoverBackground); }
 tr.row.cur td { background: var(--vscode-list-inactiveSelectionBackground); }
@@ -157,6 +163,8 @@ tr.row.mark td { color: var(--vscode-gitDecoration-modifiedResourceForeground, #
 body.grid td, body.grid th { border-right: 1px solid var(--vscode-tree-tableColumnsBorder, rgba(128, 128, 128, .25)); }
 body.grid td { border-bottom: 1px solid var(--vscode-tree-tableColumnsBorder, rgba(128, 128, 128, .18)); }
 body.grid td:last-child, body.grid th:last-child { border-right: none; }
+/* 가상 스크롤의 위·아래 빈 줄 (높이는 main.js가 줌) */
+tr.vpad td, body.grid tr.vpad td { padding: 0; border: none; }
 
 /* 좁은 패널에서 열 제목이 옆 칸을 덮지 않게 */
 th { overflow: hidden; text-overflow: ellipsis; }

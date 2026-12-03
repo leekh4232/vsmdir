@@ -1,13 +1,13 @@
 # VSMdir
 
-> Mdir 키보드 조작에 탐색기·Finder 같은 표 목록을 더한, VS Code 안의 듀얼 패널 파일 관리자. 편집기 탭 하나(웹뷰)에서 폴더 트리·탭·미리보기·압축 파일 탐색·폴더 비교·Git 표시를 쓴다. Claude Code로 바이브 코딩해 만든 확장이다. (A dual-pane, Mdir-style file manager for VS Code with keyboard-first operation, folder tree, tabs, preview, archive browsing, folder compare and Git status. Vibe-coded with Claude Code.)
+> Mdir 키보드 조작에 탐색기·Finder 같은 표 목록을 더한, VS Code 안의 듀얼 패널 파일 관리자. 편집기 탭 하나(웹뷰)에서 폴더 트리·탭·미리보기·폴더 비교·Git 표시를 쓴다. Claude Code로 바이브 코딩해 만든 확장이다. (A dual-pane, Mdir-style file manager for VS Code with keyboard-first operation, folder tree, tabs, preview, folder compare and Git status. Vibe-coded with Claude Code.)
 
 - 확장 ID: `leekh.vsmdir` · VS Code 1.90 이상 · Windows · macOS · MIT · 개발자 이광호
 - 설치: `ext install leekh.vsmdir`
 - 열기: 편집기 제목 줄 오른쪽 위의 VSMdir 아이콘 또는 `Ctrl+Alt+M`(같은 키로 닫힘). 명령 팔레트에서는 모든 명령이 `VSMdir:` 범주다.
 - 단축키: `vsmdir.keyPreset`으로 `mdir`(기본)과 `finder`(Mac Finder 단축키) 중 고른다. `vsmdir.keys`에는 덮어쓸 동작만 적는다. Mdir 묶음의 주요 키는 `Enter` 열기, `Backspace` 상위, `Space`·`Insert` 표시, `Tab` 패널 바꾸기, `Alt+C` 복사, `Alt+M` 이동, `Delete` 삭제(휴지통), `Alt+R` 이름 바꾸기, `Alt+K` 새 폴더, `F10` MCD, `F11` QCD, `F12` 메뉴다.
-- 기능: 고른 폴더를 VS Code 작업 영역으로 열기(이 창·새 창·지금 작업 영역에 추가, 우클릭 메뉴 맨 위와 도구 모음), 편집 중인 파일 위치로 이동, VS Code 탐색기 우클릭 `VSMdir에서 열기`, 폴더 범위 `파일에서 찾기`, 편집기 옆 칸에 열기, Git 변경 내용 보기·스테이징·변경 되돌리기, 단일·듀얼 패널, 패널 사이와 탐색기·Finder에서 끌어다 놓기, 패널마다 폴더 트리(즐겨찾기·드라이브), 드롭다운 경로 표시줄, 탭과 뒤로·앞으로 기록, 목록 필터(부분 문자열 또는 `*.js;*.py`), 미리보기 창(이미지·영상·소리·PDF 앞 10쪽·글 앞 64KB), zip·tar·tgz·7z·rar 안 탐색과 부분 추출(읽기 전용, 7z·rar는 운영체제 tar 사용), 폴더 비교(한쪽에만 있음·더 최신), 일괄 이름 바꾸기(`[N]` `[E]` `[C3]` 패턴 또는 정규식), Git 상태 색·글자, 폴더 크기 계산, 숨김·시스템 항목 토글, 압축·풀기, OS 클립보드로 파일 주고받기, 마지막 위치와 탭 기억.
-- 제한: VSMdir에서 탐색기로 끌어 내기 불가(클립보드 사용), 외부에서 끌어온 항목은 복사, 암호 걸린 압축 파일은 열 수 없음.
+- 기능: 고른 폴더를 VS Code 작업 영역으로 열기(이 창·새 창·지금 작업 영역에 추가, 우클릭 메뉴 맨 위와 도구 모음), 편집 중인 파일 위치로 이동, VS Code 탐색기 우클릭 `VSMdir에서 열기`, 폴더 범위 `파일에서 찾기`, 편집기 옆 칸에 열기, Git 변경 내용 보기·스테이징·변경 되돌리기, 단일·듀얼 패널, 패널 사이와 탐색기·Finder에서 끌어다 놓기, 패널마다 폴더 트리(즐겨찾기·드라이브), 드롭다운 경로 표시줄, 탭과 뒤로·앞으로 기록, 목록 필터(부분 문자열 또는 `*.js;*.py`), 미리보기 창(이미지·영상·소리·PDF 앞 10쪽·글 앞 64KB), 폴더 비교(한쪽에만 있음·더 최신), 일괄 이름 바꾸기(`[N]` `[E]` `[C3]` 패턴 또는 정규식), Git 상태 색·글자, 폴더 크기 계산, 숨김·시스템 항목 토글, 목록 열 너비·순서 끌어 바꾸기와 열 제목 우클릭으로 열 고르기(만든 날짜·확장자·속성, 설정 기억), 압축·풀기, OS 클립보드로 파일 주고받기, 마지막 위치와 탭 기억.
+- 제한: VSMdir에서 탐색기로 끌어 내기 불가(클립보드 사용), 외부에서 끌어온 항목은 복사.
 
 ## Docs
 

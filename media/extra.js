@@ -263,7 +263,7 @@ function onDirSize(m) {
     const i = p.items.findIndex(e => e.isDir && !e.up && samePath(e.path, m.path));
     if (i < 0) continue;
     p.items[i].size = m.size; p.items[i].sized = true;
-    const cell = $('tbody', p.el).children[i]?.querySelector('.c-size');
+    const cell = $(`tr.row[data-i="${i}"] .c-size`, p.el);   // 가상 스크롤로 그려지지 않은 줄이면 없음
     if (cell) cell.textContent = fmtSize(p.items[i]);
   }
 }

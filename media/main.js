@@ -61,16 +61,14 @@ function buildPanes() {
       <div class="body">
         <div class="tree" tabindex="0"></div><div class="splitter"></div>
         <div class="wrap" tabindex="0" data-vscode-context='{"webviewSection":"background","preventDefaultContextMenuItems":true}'>
-          <table><thead><tr>
-            <th class="c-name" data-k="name">이름</th><th class="c-date" data-k="mtime">수정한 날짜</th>
-            <th class="c-type" data-k="type">유형</th><th class="c-size" data-k="size">크기</th>
-          </tr></thead><tbody></tbody></table>
+          <table><thead><tr></tr></thead><tbody></tbody></table>
         </div>
       </div>
       <div class="status"><span class="count"></span><span class="marked"></span><span class="cmpinfo"></span></div>`;
     box.appendChild(el);
     p.el = el;
     wirePane(p);
+    renderHead(p);
     renderTree(p);
     renderTabs(p);
     if (p.data) { build(p); render(p); renderCrumbs(p); revealInTree(p); updateNavButtons(p); }
@@ -87,7 +85,7 @@ function wirePane(p) {
   wireDnd(p);
   wireExtra(p);
   new ResizeObserver(() => fitCrumbs(p)).observe($('.addr', el));
-  el.querySelectorAll('th').forEach(th => th.addEventListener('click', () => sortBy(p, th.dataset.k)));
+  wireHead(p);
   body.addEventListener('click', e => {
     const tr = e.target.closest('tr');
     if (!tr) return;
@@ -110,6 +108,13 @@ function wirePane(p) {
     }
     sendState(true);
   }, true);
+  let scrollQueued = false;
+  wrap.addEventListener('scroll', () => {
+    if (scrollQueued) return;
+    scrollQueued = true;
+    requestAnimationFrame(() => { scrollQueued = false; drawRows(p); });
+  });
+  new ResizeObserver(() => drawRows(p)).observe(wrap);
   wrap.addEventListener('keydown', e => onKey(p, e));
   wrap.addEventListener('keyup', e => {
     if (e.key === 'Alt' && altUsed) { altUsed = false; e.preventDefault(); e.stopPropagation(); }
@@ -222,30 +227,63 @@ function build(p) {
     return sz == null ? e : { ...e, size: sz, sized: true };
   }).sort((a, b) => {
     if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-    const r = p.sortKey === 'mtime' ? a.mtime - b.mtime : p.sortKey === 'size' ? a.size - b.size
-      : p.sortKey === 'type' ? typeOf(a).localeCompare(typeOf(b), 'ko') : 0;
+    const r = COLS[p.sortKey]?.cmp?.(a, b) || 0;
     return (p.asc ? 1 : -1) * (r || a.name.localeCompare(b.name, 'ko', { sensitivity: 'base', numeric: true }));
   });
   p.items = d.parent ? [{ name: '..', isDir: true, up: true, path: d.parent }] : [];
   for (const e of list) p.items.push({ ...e, path: join(d.path, e.name) });
-  p.el.querySelectorAll('th').forEach(th => {
-    const label = { name: '이름', mtime: '수정한 날짜', type: '유형', size: '크기' }[th.dataset.k];
-    th.innerHTML = label + (th.dataset.k === p.sortKey ? ` <i class="codicon codicon-chevron-${p.asc ? 'up' : 'down'}"></i>` : '');
-  });
+  renderHead(p);
+}
+
+function rowHtml(p, i) {
+  const e = p.items[i];
+  const ctx = esc(JSON.stringify({ webviewSection: 'item', isDir: !!e.isDir && !e.up, isArchive: !e.isDir && ARCH.includes(e.name.split('.').pop().toLowerCase()), hasGit: !!gitOf(p, e), preventDefaultContextMenuItems: true }));
+  const g = gitOf(p, e), c = p.cmp?.get(nkey(e.name));
+  return `<tr class="row${i === p.cur ? ' cur' : ''}${p.marked.has(i) ? ' mark' : ''}${e.hidden || e.system ? ' hid' : ''}" data-i="${i}" draggable="${!e.up}" data-vscode-context="${ctx}">`
+    + shownCols().map(({ k }) => k !== 'name' ? `<td class="c-${k} dim">${e.up ? '' : esc(String(COLS[k].cell(e)))}</td>`
+      : `<td class="c-name${c ? ' cmp-' + c : ''}"><span class="name${g ? ' git-' + GIT_CLS[g.c] : ''}">${e.up ? '<i class="codicon codicon-arrow-up"></i>' : iconHtml(e.name, e.isDir, false, icon(e))}<span class="nm">${esc(e.name)}</span>`
+      + `${g ? `<span class="gbadge">${g.dir ? '●' : g.c}</span>` : ''}</span></td>`).join('')
+    + '<td class="c-fill"></td></tr>';
+}
+
+// ---------------------------------------------------------------- 가상 스크롤
+// 항목이 수만 개여도 화면에 보이는 줄과 위아래 여유 줄(VS_PAD)만 DOM으로 만든다.
+// 나머지 자리는 위·아래 빈 줄(tr.vpad)의 높이로 채워 스크롤 막대 길이를 맞춘다. 줄 높이는 모두 같다고 본다
+const VS_PAD = 40;
+let rowH = 22;
+function drawRows(p, force) {
+  if (!p.el || !p.data) return;
+  const wrap = $('.wrap', p.el), body = $('tbody', p.el), n = p.items.length;
+  const headH = $('thead', p.el).offsetHeight;
+  const first = Math.min(n, Math.floor(Math.max(0, wrap.scrollTop) / rowH));   // 필터로 항목이 줄면 scrollTop 이 범위를 넘을 수 있음
+  const last = Math.min(n, first + Math.ceil(Math.max(0, wrap.clientHeight - headH) / rowH) + 1);
+  // 그려 둔 줄이 보이는 범위 위아래로 여유(VS_PAD/2)가 남아 있으면 다시 만들지 않는다 (더블클릭이 끊기지 않게)
+  const v = p.vs;
+  if (!force && v && (v.start === 0 || v.start <= first - VS_PAD / 2) && (v.end === n || v.end >= last + VS_PAD / 2)) return;
+  const s = Math.max(0, first - VS_PAD), e = Math.min(n, last + VS_PAD);
+  const span = shownCols().length + 1;
+  let html = `<tr class="vpad"><td colspan="${span}"></td></tr>`;
+  for (let i = s; i < e; i++) html += rowHtml(p, i);
+  body.innerHTML = html + `<tr class="vpad"><td colspan="${span}"></td></tr>`;
+  body.firstChild.firstChild.style.height = s * rowH + 'px';
+  body.lastChild.firstChild.style.height = (n - e) * rowH + 'px';
+  p.vs = { start: s, end: e };
+  // 글꼴 설정·아이콘에 따라 줄 높이가 다르다. 그린 줄 전체의 평균으로 재어 다르면 다시 그린다 (한 줄로 재면 오차가 쌓임)
+  const h = e > s ? (body.lastChild.getBoundingClientRect().top - body.children[1].getBoundingClientRect().top) / (e - s) : 0;
+  if (h && Math.abs(h - rowH) > 0.5) { rowH = h; for (const q of visible()) q.vs = null; drawRows(p, true); }
+}
+// 커서 줄이 보이게 스크롤한다 (그려지지 않은 줄일 수 있으므로 위치를 계산한다)
+function revealRow(p, i) {
+  const wrap = $('.wrap', p.el), headH = $('thead', p.el).offsetHeight;
+  const top = i * rowH;
+  if (top < wrap.scrollTop) wrap.scrollTop = Math.floor(top);
+  else if (headH + top + rowH > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = Math.ceil(headH + top + rowH - wrap.clientHeight);
+  drawRows(p);
 }
 
 function render(p) {
   if (!p.el || !p.data) return;
-  const body = $('tbody', p.el);
-  body.innerHTML = p.items.map((e, i) => {
-    const ctx = esc(JSON.stringify({ webviewSection: 'item', isDir: !!e.isDir && !e.up, isArchive: !e.isDir && ARCH.includes(e.name.split('.').pop().toLowerCase()), hasGit: !!gitOf(p, e), preventDefaultContextMenuItems: true }));
-    const g = gitOf(p, e), c = p.cmp?.get(nkey(e.name));
-    return `<tr class="row${i === p.cur ? ' cur' : ''}${p.marked.has(i) ? ' mark' : ''}${e.hidden || e.system ? ' hid' : ''}" data-i="${i}" draggable="${!e.up}" data-vscode-context="${ctx}">`
-      + `<td class="c-name${c ? ' cmp-' + c : ''}"><span class="name${g ? ' git-' + GIT_CLS[g.c] : ''}">${e.up ? '<i class="codicon codicon-arrow-up"></i>' : iconHtml(e.name, e.isDir, false, icon(e))}<span class="nm">${esc(e.name)}</span>`
-      + `${g ? `<span class="gbadge">${g.dir ? '●' : g.c}</span>` : ''}</span></td>`
-      + `<td class="c-date dim">${e.up ? '' : fmtDate(e.mtime)}</td><td class="c-type dim">${e.up ? '' : typeOf(e)}</td>`
-      + `<td class="c-size dim">${e.up ? '' : fmtSize(e)}</td></tr>`;
-  }).join('');
+  drawRows(p, true);
   const vis = p.data.entries.filter(shown), nd = vis.filter(e => e.isDir).length, off = p.data.entries.length - vis.length;
   const shownN = p.items.filter(e => !e.up).length;
   $('.count', p.el).textContent = (p.filter ? `필터 '${p.filter}' · ${shownN}개 일치 / ` : '')
@@ -257,17 +295,135 @@ function render(p) {
 // 줄을 다시 만들면 더블클릭의 두 클릭이 서로 다른 요소에 떨어져 더블클릭이 인식되지 않는다
 function paint(p) {
   if (!p.el || !p.data) return;
-  const body = $('tbody', p.el);
-  for (const tr of body.children) {
+  revealRow(p, p.cur);
+  for (const tr of $('tbody', p.el).children) {
+    if (!tr.classList.contains('row')) continue;
     const i = +tr.dataset.i;
     tr.classList.toggle('cur', i === p.cur);
     tr.classList.toggle('mark', p.marked.has(i));
   }
-  body.children[p.cur]?.scrollIntoView({ block: 'nearest' });
   const sz = [...p.marked].reduce((s, i) => s + (p.items[i].isDir ? 0 : p.items[i].size), 0);
   $('.marked', p.el).textContent = p.marked.size ? `${p.marked.size}개 표시됨 (${Math.ceil(sz / 1024).toLocaleString()} KB)` : '';
   sendState();
   if (p.i === active) schedulePreview();
+}
+
+// ---------------------------------------------------------------- 열
+// 열 너비·순서·표시 여부는 두 패널이 함께 쓰고, 확장의 globalState('columns')에 저장해 다시 열어도 유지된다
+const extOf = e => (!e.isDir && e.name.includes('.') ? e.name.split('.').pop().toLowerCase() : '');
+const attrOf = e => (e.ro ? 'R' : '') + (e.hidden ? 'H' : '') + (e.system ? 'S' : '');
+const COLS = {
+  name: { label: '이름', w: 280 },
+  mtime: { label: '수정한 날짜', w: 150, cell: e => fmtDate(e.mtime), cmp: (a, b) => a.mtime - b.mtime },
+  ctime: { label: '만든 날짜', w: 150, cell: e => fmtDate(e.ctime), cmp: (a, b) => (a.ctime || 0) - (b.ctime || 0) },
+  type: { label: '유형', w: 110, cell: typeOf, cmp: (a, b) => typeOf(a).localeCompare(typeOf(b), 'ko') },
+  ext: { label: '확장자', w: 70, cell: extOf, cmp: (a, b) => extOf(a).localeCompare(extOf(b)) },
+  size: { label: '크기', w: 90, cell: fmtSize, cmp: (a, b) => a.size - b.size },
+  attr: { label: '속성', w: 60, cell: attrOf, cmp: (a, b) => attrOf(a).localeCompare(attrOf(b)) },
+};
+const MIN_W = 40;
+const DEFAULT_COLS = [['name', 1], ['mtime', 1], ['type', 1], ['size', 1], ['ctime', 0], ['ext', 0], ['attr', 0]]
+  .map(([k, on]) => ({ k, w: COLS[k].w, on: !!on }));
+let cols = DEFAULT_COLS.map(c => ({ ...c }));
+const shownCols = () => cols.filter(c => c.on);
+// 저장된 값에서 모르는 열·중복은 버리고, 새로 생긴 열은 기본값으로 붙인다
+function setCols(saved) {
+  const list = [];
+  for (const c of Array.isArray(saved) ? saved : []) if (c && COLS[c.k] && !list.some(x => x.k === c.k)) list.push(c);
+  for (const d of DEFAULT_COLS) if (!list.some(c => c.k === d.k)) list.push(d);
+  cols = list.map(c => ({ k: c.k, w: Math.max(MIN_W, +c.w || COLS[c.k].w), on: c.k === 'name' || !!c.on }));
+}
+const saveCols = () => vscode.postMessage({ type: 'columns', cols });
+function refreshCols() { for (const q of visible()) if (q.el) { renderHead(q); render(q); } }
+
+function renderHead(p) {
+  $('thead tr', p.el).innerHTML = shownCols().map(({ k }) => `<th class="c-${k}" data-k="${k}">${COLS[k].label}`
+    + (k === p.sortKey ? ` <i class="codicon codicon-chevron-${p.asc ? 'up' : 'down'}"></i>` : '') + '<span class="rz"></span></th>').join('')
+    + '<th class="c-fill"></th>';
+  sizeCols(p);
+}
+// 열마다 px 너비를 주고, 남는 자리는 마지막 빈 열(c-fill)이 채운다. 합이 패널보다 넓으면 가로로 스크롤된다
+function sizeCols(p) {
+  const ths = $('thead tr', p.el).children;
+  let sum = 0;
+  shownCols().forEach((c, i) => { ths[i].style.width = c.w + 'px'; sum += c.w; });
+  $('table', p.el).style.minWidth = sum + 'px';
+}
+
+// 열 제목: 클릭 = 정렬, 오른쪽 끝 끌기 = 너비, 제목 끌기 = 순서, 우클릭 = 보일 열 고르기
+function wireHead(p) {
+  const head = $('thead', p.el);
+  let drag = null, dragEnd = 0;
+  const clearDrop = () => head.querySelectorAll('.drop-l, .drop-r, .moving').forEach(t => t.classList.remove('drop-l', 'drop-r', 'moving'));
+  // 끌어 놓을 자리: 마우스가 있는 제목의 왼쪽 절반이면 그 앞, 오른쪽 절반이면 그 뒤
+  const dropAt = x => {
+    const ths = [...head.querySelectorAll('th[data-k]')];
+    for (const th of ths) { const r = th.getBoundingClientRect(); if (x < r.right) return { th, before: x < r.left + r.width / 2 }; }
+    return ths.length ? { th: ths[ths.length - 1], before: false } : null;
+  };
+  const onMove = e => {
+    const dx = e.clientX - drag.x;
+    if (drag.resize) {
+      drag.c.w = Math.max(MIN_W, drag.w + dx);
+      for (const q of visible()) if (q.el) sizeCols(q);
+      return;
+    }
+    if (!drag.moved && Math.abs(dx) < 5) return;
+    drag.moved = true;
+    clearDrop();
+    head.querySelector(`th[data-k="${drag.c.k}"]`)?.classList.add('moving');
+    const t = dropAt(e.clientX);
+    if (t && t.th.dataset.k !== drag.c.k) t.th.classList.add(t.before ? 'drop-l' : 'drop-r');
+  };
+  const onUp = e => {
+    removeEventListener('mousemove', onMove, true);
+    removeEventListener('mouseup', onUp, true);
+    clearDrop();
+    const d = drag;
+    drag = null;
+    if (d.resize) { dragEnd = Date.now(); saveCols(); return; }
+    if (!d.moved) return;
+    dragEnd = Date.now();
+    const t = dropAt(e.clientX);
+    if (!t || t.th.dataset.k === d.c.k) return;
+    cols.splice(cols.indexOf(d.c), 1);
+    const at = cols.findIndex(c => c.k === t.th.dataset.k);
+    cols.splice(t.before ? at : at + 1, 0, d.c);
+    saveCols();
+    refreshCols();
+  };
+  head.addEventListener('mousedown', e => {
+    const th = e.target.closest('th[data-k]');
+    if (e.button !== 0 || !th) return;
+    e.preventDefault();
+    drag = { c: cols.find(c => c.k === th.dataset.k), x: e.clientX, resize: !!e.target.closest('.rz'), moved: false };
+    drag.w = drag.c.w;
+    addEventListener('mousemove', onMove, true);
+    addEventListener('mouseup', onUp, true);
+  });
+  head.addEventListener('click', e => {
+    const th = e.target.closest('th[data-k]');
+    if (th && !e.target.closest('.rz') && Date.now() - dragEnd > 200) sortBy(p, th.dataset.k);
+  });
+  // 열 제목 줄 어디서든 우클릭하면 VS Code 메뉴 대신 열 목록을 띄운다
+  head.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    setActive(p.i);
+    const items = cols.map(c => ({ k: c.k, label: COLS[c.k].label, icon: c.on ? 'check' : 'blank', dim: c.k === 'name' }));
+    items.push({ k: '', label: '열 기본값으로 되돌리기', icon: 'discard' });
+    openPopup(head, items, it => {
+      if (it.k === 'name') return focusPane();
+      if (!it.k) setCols(null);
+      else { const c = cols.find(x => x.k === it.k); c.on = !c.on; }
+      saveCols();
+      refreshCols();
+      focusPane();
+    });
+    const el = popup.el;
+    el.style.left = Math.max(4, Math.min(e.clientX, innerWidth - el.offsetWidth - 8)) + 'px';
+    el.style.top = Math.max(4, Math.min(e.clientY, innerHeight - el.offsetHeight - 8)) + 'px';
+  });
 }
 
 function move(p, i) { p.cur = Math.max(0, Math.min(p.items.length - 1, i)); paint(p); }
@@ -289,8 +445,6 @@ function enter(p, i = p.cur) {
   if (!e) return;
   if (e.up) return goUp(p);
   if (e.isDir && !(platform === 'darwin' && e.name.endsWith('.app'))) return go(p, e.path);
-  // zip·tar·tgz·7z·rar 는 폴더처럼 들어간다 (기본 앱으로 열려면 우클릭 메뉴의 '기본 앱으로 열기')
-  if (/\.(zip|tar|tgz|tar\.gz|7z|rar)$/i.test(e.name)) return go(p, e.path);
   vscode.postMessage({ type: 'openFile', path: e.path });
 }
 
@@ -376,7 +530,7 @@ function onKey(p, e) {
     e.stopPropagation();
     return;
   }
-  const k = e.key, rows = Math.max(1, Math.floor($('.wrap', p.el).clientHeight / ($('tr.row', p.el)?.offsetHeight || 22)) - 2);
+  const k = e.key, rows = Math.max(1, Math.floor($('.wrap', p.el).clientHeight / rowH) - 2);
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   // Shift+↑↓: 지나가는 항목을 표시(선택)에 더한다 (탐색기·Finder와 같음)
   if (e.shiftKey && (k === 'ArrowDown' || k === 'ArrowUp')) {
@@ -432,6 +586,7 @@ window.addEventListener('message', ({ data: m }) => {
     applyLook(m.look);
     if (platform !== 'win32') $('[data-act="toggleSystem"]')?.remove();   // 시스템 속성은 Windows에만 있다
     setKeys(m.keys);
+    setCols(m.columns);
     $('#drive').innerHTML = m.drives.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
     panes.forEach((p, i) => initTabs(p, m.tabs?.[i], m.paths[i]));
     buildPanes();

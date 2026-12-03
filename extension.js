@@ -6,7 +6,6 @@ const { spawn } = require('child_process');
 const ops = require('./lib/fsops');
 const iconTheme = require('./lib/icontheme');
 const { effectiveKeys } = require('./lib/keypresets');
-const arc = require('./lib/archive');
 const git = require('./lib/git');
 const keys = () => effectiveKeys(cfg());
 
@@ -64,8 +63,6 @@ const EXEC_WIN = ['.exe', '.com', '.msi'];
 const SCRIPT = ops.isWin ? ['.bat', '.cmd', '.ps1'] : ['.sh', '.command'];
 
 async function openItem(p) {
-  // 압축 파일 안의 파일은 임시 폴더에 꺼내서 연다
-  if (arc.inside(p)) { try { p = await arc.extractTemp(p); } catch (e2) { return err(e2); } }
   const e = path.extname(p).toLowerCase();
   const dir = path.dirname(p);
   try {
@@ -113,17 +110,6 @@ async function askConflict(name) {
 
 async function transfer(srcs, dest, move) {
   if (!srcs.length || !dest) return;
-  if (arc.inside(dest)) return err('압축 파일 안으로는 복사·이동할 수 없습니다 (읽기 전용)');
-  // 압축 파일 안의 항목은 꺼내서 복사한다 (이동이어도 원본 압축 파일은 그대로 둔다)
-  if (srcs.some(arc.inside)) {
-    try {
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: '압축 파일에서 꺼내는 중' },
-        progress => arc.extractTo(srcs.filter(arc.inside), dest, askConflict, (name, i, n) => progress.report({ message: `${i + 1}/${n}  ${name}` })));
-      const rest = srcs.filter(p => !arc.inside(p));
-      if (rest.length) await ops.transfer(rest, dest, move, askConflict, () => {});
-    } catch (e) { err(e); }
-    return refresh();
-  }
   try {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: move ? '이동' : '복사', cancellable: true },
       (progress, token) => ops.transfer(srcs, dest, move, askConflict,
@@ -136,24 +122,20 @@ async function transfer(srcs, dest, move) {
 const A = {};
 
 A.open = () => { const c = pane()?.cur; if (c) post({ type: 'enter', pane: state.active }); };
-A.view = async () => {
+A.view = () => {
   const c = pane()?.cur;
   if (!c || c.isDir) return;
-  let p = c.path;
-  if (arc.inside(p)) { try { p = await arc.extractTemp(p); } catch (e) { return err(e); } }
-  vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: true, viewColumn: vscode.ViewColumn.Beside });
+  vscode.commands.executeCommand('vscode.open', vscode.Uri.file(c.path), { preview: true, viewColumn: vscode.ViewColumn.Beside });
 };
 // 옆에 열기: 표시한 파일(없으면 커서의 파일)을 모두 편집기 옆 칸에 고정 탭으로 연다
 A.openBeside = async () => {
   const files = selection().filter(p => !isDirPath(p));
   if (!files.length) return vscode.window.setStatusBarMessage('VSMdir: 열 파일을 고르세요', 3000);
-  for (let p of files) {
-    if (arc.inside(p)) { try { p = await arc.extractTemp(p); } catch (e) { err(e); continue; } }
+  for (const p of files) {
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: false, viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
   }
 };
 function isDirPath(p) {
-  if (arc.inside(p)) return false;
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
 }
 A.openExternal = () => selection().forEach(p => vscode.env.openExternal(vscode.Uri.file(p)));
@@ -560,7 +542,7 @@ A.batchRename = async () => {
 // ---------------------------------------------------------------- 폴더 크기 계산
 A.folderSizes = async () => {
   const p = pane(), dir = cwd();
-  if (!dir || arc.inside(dir)) return;
+  if (!dir) return;
   let names = [];
   try { names = (await fs.promises.readdir(dir, { withFileTypes: true })).filter(d => d.isDirectory() && !d.isSymbolicLink()).map(d => d.name); }
   catch (e) { return err(e); }
@@ -578,27 +560,14 @@ A.folderSizes = async () => {
   });
 };
 
-// 압축 파일 안에서는 바꾸는 작업을 막는다 (읽기 전용)
-for (const k of ['delete', 'rename', 'mkdir', 'newFile', 'attrib', 'compress', 'compressMove', 'clipCut', 'batchRename', 'paste', 'extract', 'folderSizes']) {
-  const fn = A[k];
-  A[k] = (...a) => (arc.inside(cwd() || '') ? vscode.window.setStatusBarMessage('VSMdir: 압축 파일 안에서는 할 수 없습니다 (읽기 전용)', 3000) : fn(...a));
-}
-
 // ---------------------------------------------------------------- 미리보기
 const IMG = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg', '.ico', '.avif'];
 const MEDIA = { '.mp4': 'video', '.webm': 'video', '.mov': 'video', '.mp3': 'audio', '.wav': 'audio', '.ogg': 'audio', '.m4a': 'audio', '.flac': 'audio' };
 async function preview(p) {
   const info = { name: path.basename(p), path: p };
   try {
-    if (arc.inside(p)) {
-      const e = await arc.stat(p);
-      if (!e) return { ...info, kind: 'none' };
-      Object.assign(info, { size: e.size, mtime: e.mtime, isDir: e.isDir });
-      if (e.isDir || e.size > 20 * 1024 * 1024) return { ...info, kind: 'info' };
-      p = await arc.extractTemp(p);
-    }
     const st = await fs.promises.stat(p);
-    Object.assign(info, { size: info.size ?? st.size, mtime: info.mtime ?? st.mtimeMs, isDir: st.isDirectory() });
+    Object.assign(info, { size: st.size, mtime: st.mtimeMs, isDir: st.isDirectory() });
     if (st.isDirectory()) {
       const ents = await fs.promises.readdir(p, { withFileTypes: true }).catch(() => []);
       return { ...info, kind: 'dir', dirs: ents.filter(d => d.isDirectory()).length, files: ents.filter(d => !d.isDirectory()).length };
@@ -679,7 +648,7 @@ function activate(context) {
   // Git 상태가 바뀌면 보고 있는 폴더의 표시를 다시 보낸다
   git.init(() => {
     if (!panel) return;
-    state.panes.forEach((p, i) => p?.path && !arc.inside(p.path) && post({ type: 'git', pane: i, path: p.path, git: git.statusOf(p.path) }));
+    state.panes.forEach((p, i) => p?.path && post({ type: 'git', pane: i, path: p.path, git: git.statusOf(p.path) }));
   });
   context.subscriptions.push({ dispose: git.dispose });
 
@@ -754,7 +723,6 @@ A.addFavorite = async arg => {
 A.openWorkspace = async arg => {
   const dir = folderArg(arg);
   if (!dir) return;
-  if (arc.inside(dir)) return vscode.window.setStatusBarMessage('VSMdir: 압축 파일 안의 폴더는 작업 영역으로 열 수 없습니다', 3000);
   const uri = vscode.Uri.file(dir);
   const folders = vscode.workspace.workspaceFolders || [];
   const added = folders.some(f => ops.samePath(f.uri.fsPath, dir));
@@ -774,7 +742,6 @@ A.openWorkspace = async arg => {
 A.searchInFolder = arg => {
   const dir = folderArg(arg);
   if (!dir) return;
-  if (arc.inside(dir)) return vscode.window.setStatusBarMessage('VSMdir: 압축 파일 안에서는 검색할 수 없습니다', 3000);
   vscode.commands.executeCommand('workbench.action.findInFiles', { filesToInclude: dir, triggerSearch: false });
 };
 
@@ -806,7 +773,7 @@ A.revealActive = () => {
 // Git: 변경 내용 보기·스테이징·변경 되돌리기 (VS Code 내장 Git 확장 API)
 A.gitDiff = async () => {
   const c = pane()?.cur;
-  if (!c || c.up || isDirPath(c.path) || arc.inside(c.path)) return;
+  if (!c || c.up || isDirPath(c.path)) return;
   const d = git.diffOf(c.path);
   const opts = { preview: true, viewColumn: vscode.ViewColumn.Beside };
   if (d) vscode.commands.executeCommand('vscode.diff', d.left, d.right, d.title, opts);
@@ -871,19 +838,18 @@ async function onMessage(m) {
       const paths = [left, ok(saved[1]) ? saved[1] : left];
       const focus = pendingReveal?.name;
       if (pendingReveal) { paths[0] = pendingReveal.dir; pendingReveal = null; }
-      // 패널별 탭: 없어진 폴더는 뺀다 (압축 파일 안 경로는 압축 파일이 있으면 둔다)
-      const okv = p => ok(p) || !!arc.split(p);
-      const tabs = (ext.globalState.get('tabs') || []).map(t => t && Array.isArray(t.list) ? { list: t.list.filter(okv), cur: t.cur } : null);
+      // 패널별 탭: 없어진 폴더는 뺀다 (예전에 저장한 압축 파일 안 경로도 여기서 빠진다)
+      const tabs = (ext.globalState.get('tabs') || []).map(t => t && Array.isArray(t.list) ? { list: t.list.filter(ok), cur: t.cur } : null);
       post({
         type: 'init', layout: cfg().get('layout'), keys: keys(), paths, tabs, drives: ops.drives(), roots: treeRoots(),
         sep: path.sep, platform: process.platform, ...viewOpts(), look: look(), iconTheme: panel && iconTheme.load(panel.webview),
-        focus, pdfjs: panel && panel.webview.asWebviewUri(vscode.Uri.joinPath(ext.extensionUri, 'media', 'pdfjs')).toString(),
+        focus, columns: ext.globalState.get('columns'), pdfjs: panel && panel.webview.asWebviewUri(vscode.Uri.joinPath(ext.extensionUri, 'media', 'pdfjs')).toString(),
       });
       break;
     }
     case 'subdirs': {
       let dirs = [];
-      try { dirs = arc.inside(m.path) ? await arc.subdirs(m.path) : await ops.subdirs(m.path); } catch { /* 열 수 없는 폴더 */ }
+      try { dirs = await ops.subdirs(m.path); } catch { /* 열 수 없는 폴더 */ }
       post({ type: 'subdirs', id: m.id, path: m.path, dirs });
       break;
     }
@@ -892,8 +858,8 @@ async function onMessage(m) {
     case 'list':
       try {
         const p = path.resolve(m.path);
-        const r = arc.inside(p) ? await arc.list(p) : await ops.list(p);
-        post({ type: 'list', pane: m.pane, focusName: m.focusName, git: r.archive ? null : git.statusOf(r.path), ...r });
+        const r = await ops.list(p);
+        post({ type: 'list', pane: m.pane, focusName: m.focusName, git: git.statusOf(r.path), ...r });
       }
       catch (e) { post({ type: 'error', pane: m.pane, message: e.message }); }
       break;
@@ -902,6 +868,7 @@ async function onMessage(m) {
       ext.globalState.update('paths', m.panes.map(p => p.path));
       if (m.tabs) ext.globalState.update('tabs', m.tabs);
       break;
+    case 'columns': ext.globalState.update('columns', m.cols); break;
     case 'openFile': openItem(m.path); break;
     case 'preview': post({ type: 'preview', id: m.id, ...(await preview(m.path)) }); break;
     case 'action': if (A[m.name]) A[m.name](m.arg); break;
