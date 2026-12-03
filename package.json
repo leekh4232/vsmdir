@@ -46,8 +46,8 @@
     "publish": "vsce publish --no-dependencies"
   },
   "devDependencies": {
-    "@vscode/vsce": "^3.2.0",
-    "@vscode/codicons": "^0.0.36"
+    "@vscode/codicons": "^0.0.36",
+    "@vscode/vsce": "^4.1.1"
   },
   "contributes": {
     "commands": [
