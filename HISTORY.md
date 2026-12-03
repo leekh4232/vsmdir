@@ -2,6 +2,11 @@
 
 AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
+## 2026-12-03 작업 폴더 이전
+
+- E: 드라이브(USB 스틱 SSD)가 고장 나 파일 내용이 무작위 바이트로 바뀌는 일이 생김(볼륨 상태 `Full Repair Needed`, NTFS 복구 이벤트 다수). 저장소를 `C:\Users\itwill\vscode-ext`에 새로 받아 거기서 작업함
+- E: 쪽 복사본은 `lib/icontheme.js`·`LICENSE`·워크플로 파일 내용과 Git 객체 여러 개가 깨져 있어 쓰지 않음
+
 ## 2026-12-03 압축 파일 탐색 제거·가상 스크롤·Git 객체 복구
 
 ### 압축 파일 안 탐색 제거
@@ -12,7 +17,7 @@ AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 - 같은 날 먼저 tar·tgz를 디스크에서 스트림으로 읽게 고쳐 메모리를 줄였으나(300MB tar 322MB → 53MB, tgz 903MB → 88MB), 기능을 빼면서 그 코드도 함께 사라짐
 - README·소개 페이지(기능 카드는 `미리보기 · 압축`으로 바꿔 8개 유지)·`llms.txt`·`package.json` 설명·CLAUDE.md 구조 표에서 압축 파일 탐색을 뺌
 - 가짜 vscode 모듈로 init(탭 경로 정리)·목록·zip 목록 거부·미리보기·열 저장·zip 열기(openExternal)·복사를 시험함
-- 스크린샷 `preview.png`는 압축 파일 안을 연 화면 그대로임. 설명 문구만 고쳤고 그림은 다시 찍어야 함(남은 일)
+- 스크린샷 `preview.png`(README·소개 페이지)를 압축 파일이 없는 예시 화면으로 다시 찍음. 예시 폴더 `C:\Projects\vsmdir-demo`, 아이콘 테마 office-material, 1600×753 화면을 배율 1.275로 찍어 2040×960. 웹뷰 스크립트에 확장 응답을 흉내 내는 html을 붙여 Chrome headless로 찍음(html은 저장소에 두지 않음)
 
 ### 목록 가상 스크롤
 
@@ -125,7 +130,6 @@ AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
 ## 남은 일
 
-- `media/readme/preview.png`·`docs/assets/preview.png`를 압축 파일이 보이지 않는 예시 화면으로 다시 찍음
 - Git 표시, 미리보기, 탐색기에서 끌어다 놓기, 우클릭 메뉴는 실제 VS Code에서 사용자가 확인한 기록이 없음. 문제 보고가 오면 이 항목부터 의심함
 - GitHub Actions의 Node 20 경고: 다음 배포 때 `actions/checkout`·`setup-node`·`upload-artifact`를 Node 24 버전으로 올림. `softprops/action-gh-release`는 Node 24 지원 버전을 확인한 뒤 올림. NotePDF 저장소도 같이 맞춤
 - 알려진 제한: PDF 미리보기는 앞 10쪽까지, Finder 묶음 `Mod+W`는 VSMdir 탭을 닫음
