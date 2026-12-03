@@ -2,12 +2,18 @@
 
 AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 
+## 2026-12-03 배포 워크플로 액션을 Node 24 버전으로
+
+- 사용자 요청: GitHub Actions Node 20 경고 없애기
+- `actions/checkout` v4→v7, `actions/setup-node` v4→v7, `actions/upload-artifact` v4→v7, `softprops/action-gh-release` v2→v3. 모두 `runs.using: node24`
+- 릴리스 설명 확인: 이 워크플로가 쓰는 입력값(`node-version`·`cache: npm`·`name`·`path`·`if-no-files-found`·`tag_name`·`files`·`generate_release_notes`)은 그대로. checkout v6부터 인증 정보를 따로 저장하지만 이후 `git push`는 그대로 동작해야 함
+- 이 커밋에는 배포 단어를 넣지 않아 워크플로가 돌지 않음. 남은 일: 다음 배포 때 경고가 사라졌는지, 버전 커밋·태그 push와 GitHub 릴리스가 정상인지 확인
+
 ## 2026-12-03 v0.5.0 배포
 
 - 사용자 확인: 표시 항목 배경색 괜찮음. 문서 갱신 후 커밋·배포 요청
 - 커밋 `89dcbc3`(`minor build`) push → 워크플로 성공, `v0.5.0` 태그·버전 커밋 받음, Marketplace에 0.5.0 보임(반영까지 약 5분)
 - 사용자 확인: 새 VSMdir 창 잘 작동함
-- 남은 일: GitHub Actions Node 20 경고는 그대로
 
 ## 2026-12-03 사용자 확인 반영: 범위 선택은 빈 곳에서만
 
@@ -246,6 +252,6 @@ AI가 다음 작업 전에 읽는 기록. 최신 항목이 위에 옴
 ## 남은 일
 
 - Git 표시, 미리보기, 탐색기에서 끌어다 놓기, 우클릭 메뉴는 실제 VS Code에서 사용자가 확인한 기록이 없음. 문제 보고가 오면 이 항목부터 의심함
-- GitHub Actions의 Node 20 경고: 다음 배포 때 `actions/checkout`·`setup-node`·`upload-artifact`를 Node 24 버전으로 올림. `softprops/action-gh-release`는 Node 24 지원 버전을 확인한 뒤 올림. NotePDF 저장소도 같이 맞춤
+- GitHub Actions의 Node 20 경고: 이 저장소는 2026-12-03에 올림(맨 위 항목). NotePDF 저장소는 아직
 - 알려진 제한: PDF 미리보기는 앞 10쪽까지, Finder 묶음 `Mod+W`는 VSMdir 탭을 닫음
 - 시험용 코드(가짜 vscode 모듈 시험, 웹뷰 흉내 html, 스크린샷용 demo html)는 임시 폴더에만 있었고 저장소에 없음. 스크린샷을 다시 찍으려면 새로 만들어야 함
