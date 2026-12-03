@@ -1,0 +1,14 @@
+.vscode/**
+.vscode-test/**
+.github/**
+.git/**
+.gitignore
+.gitattributes
+.claude/**
+node_modules/**
+scripts/**
+docs/**
+media/readme/**
+CLAUDE.md
+**/*.log
+*.vsix

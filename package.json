@@ -1,0 +1,1246 @@
+{
+  "name": "vsmdir",
+  "displayName": "VSMdir",
+  "description": "Mdir 키보드 조작에 탐색기·Finder 같은 표 목록을 더한 듀얼 패널 파일 관리자. 폴더 트리·탭·미리보기·압축 파일 탐색·폴더 비교·Git 표시",
+  "version": "0.1.0",
+  "publisher": "leekh",
+  "icon": "media/icon.png",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/leekh4232/vsmdir"
+  },
+  "homepage": "https://vsmdir.hossam.kr/",
+  "bugs": {
+    "url": "https://github.com/leekh4232/vsmdir/issues"
+  },
+  "author": {
+    "name": "이광호",
+    "email": "leekh4232@gmail.com"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "mdir",
+    "file manager",
+    "file explorer",
+    "dual pane",
+    "commander",
+    "finder",
+    "파일 관리자",
+    "탐색기"
+  ],
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
+  "main": "./extension.js",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "vscode:prepublish": "npm run vendor",
+    "package": "vsce package --no-dependencies",
+    "publish": "vsce publish --no-dependencies"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.2.0",
+    "@vscode/codicons": "^0.0.36"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "vsmdir.toggle",
+        "title": "열기/닫기",
+        "category": "VSMdir",
+        "icon": {
+          "light": "media/vsmdir-light.svg",
+          "dark": "media/vsmdir-dark.svg"
+        }
+      },
+      {
+        "command": "vsmdir.show",
+        "title": "VSMdir 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.open",
+        "title": "열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.view",
+        "title": "편집기로 보기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.openExternal",
+        "title": "기본 앱으로 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.openTerminalHere",
+        "title": "터미널에서 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.terminal",
+        "title": "터미널 보기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.copy",
+        "title": "다른 폴더로 복사…",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.move",
+        "title": "다른 폴더로 이동…",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.delete",
+        "title": "삭제",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.trash",
+        "title": "휴지통으로 이동",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.rename",
+        "title": "이름 바꾸기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.mkdir",
+        "title": "새 폴더",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.newFile",
+        "title": "새 파일",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.attrib",
+        "title": "특성 변경…",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.clipCopy",
+        "title": "복사",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.clipCut",
+        "title": "잘라내기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.paste",
+        "title": "붙여넣기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.copyPath",
+        "title": "경로 복사",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.reveal",
+        "title": "파일 탐색기에서 표시",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.revealMac",
+        "title": "Finder에서 보기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.props",
+        "title": "속성",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.propsMac",
+        "title": "정보 가져오기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.compress",
+        "title": "ZIP 파일로 압축",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.compressMove",
+        "title": "압축 후 원본 삭제",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.extract",
+        "title": "압축 풀기…",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.mcd",
+        "title": "MCD - 폴더 찾아 이동",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.qcd",
+        "title": "QCD - 자주 가는 폴더",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.find",
+        "title": "파일 찾기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.cmdline",
+        "title": "명령 실행",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.menu",
+        "title": "메뉴",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.help",
+        "title": "도움말",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.refresh",
+        "title": "새로 고침",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.toggleLayout",
+        "title": "단일·듀얼 패널 전환",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.fkey",
+        "title": "기능키 실행",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.sort_name",
+        "title": "이름",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.sort_mtime",
+        "title": "수정한 날짜",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.sort_type",
+        "title": "유형",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.sort_size",
+        "title": "크기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.toggleHidden",
+        "title": "숨김 항목 표시 켜기·끄기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.toggleSystem",
+        "title": "시스템 항목 표시 켜기·끄기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.toggleTree",
+        "title": "폴더 트리 열기·닫기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.editPath",
+        "title": "경로 직접 입력",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.addFavorite",
+        "title": "즐겨찾기에 추가",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.removeFavorite",
+        "title": "즐겨찾기에서 제거",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.toggleGrid",
+        "title": "격자 보이기 켜기·끄기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.back",
+        "title": "뒤로",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.forward",
+        "title": "앞으로",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.newTab",
+        "title": "새 탭",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.openInNewTab",
+        "title": "새 탭에서 열기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.closeTab",
+        "title": "탭 닫기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.nextTab",
+        "title": "다음 탭",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.prevTab",
+        "title": "이전 탭",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.filter",
+        "title": "목록 필터",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.togglePreview",
+        "title": "미리보기 창 열기·닫기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.compare",
+        "title": "폴더 비교 (듀얼)",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.batchRename",
+        "title": "일괄 이름 바꾸기",
+        "category": "VSMdir"
+      },
+      {
+        "command": "vsmdir.folderSizes",
+        "title": "폴더 크기 계산",
+        "category": "VSMdir"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "vsmdir.sortMenu",
+        "label": "정렬 기준"
+      }
+    ],
+    "menus": {
+      "webview/context": [
+        {
+          "command": "vsmdir.open",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "1_open@1"
+        },
+        {
+          "command": "vsmdir.view",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isDir",
+          "group": "1_open@2"
+        },
+        {
+          "command": "vsmdir.openExternal",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isDir",
+          "group": "1_open@3"
+        },
+        {
+          "command": "vsmdir.openTerminalHere",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "1_open@4"
+        },
+        {
+          "command": "vsmdir.clipCut",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "2_clip@1"
+        },
+        {
+          "command": "vsmdir.clipCopy",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "2_clip@2"
+        },
+        {
+          "command": "vsmdir.paste",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "2_clip@3"
+        },
+        {
+          "command": "vsmdir.copy",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "3_send@1"
+        },
+        {
+          "command": "vsmdir.move",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "3_send@2"
+        },
+        {
+          "command": "vsmdir.compress",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "4_zip@1"
+        },
+        {
+          "command": "vsmdir.extract",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isArchive",
+          "group": "4_zip@2"
+        },
+        {
+          "command": "vsmdir.copyPath",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "5_path@1"
+        },
+        {
+          "command": "vsmdir.rename",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "6_edit@1"
+        },
+        {
+          "command": "vsmdir.delete",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isMac",
+          "group": "6_edit@2"
+        },
+        {
+          "command": "vsmdir.trash",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isMac",
+          "group": "6_edit@2"
+        },
+        {
+          "command": "vsmdir.reveal",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isMac",
+          "group": "7_reveal@1"
+        },
+        {
+          "command": "vsmdir.revealMac",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isMac",
+          "group": "7_reveal@1"
+        },
+        {
+          "command": "vsmdir.attrib",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "9_props@1"
+        },
+        {
+          "command": "vsmdir.props",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && !isMac",
+          "group": "9_props@2"
+        },
+        {
+          "command": "vsmdir.propsMac",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isMac",
+          "group": "9_props@2"
+        },
+        {
+          "submenu": "vsmdir.sortMenu",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "1_view@1"
+        },
+        {
+          "command": "vsmdir.refresh",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "1_view@2"
+        },
+        {
+          "command": "vsmdir.paste",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "2_clip@1"
+        },
+        {
+          "command": "vsmdir.mkdir",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "3_new@1"
+        },
+        {
+          "command": "vsmdir.newFile",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "3_new@2"
+        },
+        {
+          "command": "vsmdir.openTerminalHere",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "4_open@1"
+        },
+        {
+          "command": "vsmdir.reveal",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background' && !isMac",
+          "group": "4_open@2"
+        },
+        {
+          "command": "vsmdir.revealMac",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background' && isMac",
+          "group": "4_open@2"
+        },
+        {
+          "command": "vsmdir.props",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background' && !isMac",
+          "group": "9_props@1"
+        },
+        {
+          "command": "vsmdir.propsMac",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background' && isMac",
+          "group": "9_props@1"
+        },
+        {
+          "command": "vsmdir.addFavorite",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "5_path@2"
+        },
+        {
+          "command": "vsmdir.addFavorite",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "4_open@3"
+        },
+        {
+          "command": "vsmdir.addFavorite",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem' && !isFavorite && !isWorkspace",
+          "group": "1_fav@1"
+        },
+        {
+          "command": "vsmdir.removeFavorite",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem' && isFavorite",
+          "group": "1_fav@1"
+        },
+        {
+          "command": "vsmdir.openTerminalHere",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem'",
+          "group": "2_open@1"
+        },
+        {
+          "command": "vsmdir.reveal",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem' && !isMac",
+          "group": "2_open@2"
+        },
+        {
+          "command": "vsmdir.revealMac",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem' && isMac",
+          "group": "2_open@2"
+        },
+        {
+          "command": "vsmdir.copyPath",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'treeItem'",
+          "group": "3_path@1"
+        },
+        {
+          "command": "vsmdir.openInNewTab",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item' && isDir",
+          "group": "1_open@5"
+        },
+        {
+          "command": "vsmdir.batchRename",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'item'",
+          "group": "6_edit@3"
+        },
+        {
+          "command": "vsmdir.folderSizes",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "1_view@3"
+        },
+        {
+          "command": "vsmdir.compare",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "1_view@4"
+        },
+        {
+          "command": "vsmdir.togglePreview",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "1_view@5"
+        },
+        {
+          "command": "vsmdir.newTab",
+          "when": "webviewId == 'vsmdir' && webviewSection == 'background'",
+          "group": "4_open@4"
+        }
+      ],
+      "vsmdir.sortMenu": [
+        {
+          "command": "vsmdir.sort_name",
+          "group": "1@0"
+        },
+        {
+          "command": "vsmdir.sort_mtime",
+          "group": "1@1"
+        },
+        {
+          "command": "vsmdir.sort_type",
+          "group": "1@2"
+        },
+        {
+          "command": "vsmdir.sort_size",
+          "group": "1@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "vsmdir.open",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.view",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.openExternal",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.openTerminalHere",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.terminal",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.copy",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.move",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.delete",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.trash",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.rename",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.mkdir",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.newFile",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.attrib",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.clipCopy",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.clipCut",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.paste",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.copyPath",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.reveal",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.revealMac",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.props",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.propsMac",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.compress",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.compressMove",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.extract",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.mcd",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.qcd",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.find",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.cmdline",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.menu",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.refresh",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.toggleLayout",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.fkey",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.sort_name",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.sort_mtime",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.sort_type",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.sort_size",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.toggleHidden",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.toggleSystem",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.toggleTree",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.editPath",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.addFavorite",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.removeFavorite",
+          "when": "false"
+        },
+        {
+          "command": "vsmdir.toggleGrid",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.back",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.forward",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.newTab",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.openInNewTab",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.closeTab",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.nextTab",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.prevTab",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.filter",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.togglePreview",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.compare",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.batchRename",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        },
+        {
+          "command": "vsmdir.folderSizes",
+          "when": "activeWebviewPanelId == 'vsmdir'"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "vsmdir.toggle",
+          "group": "navigation@99"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "VSMdir",
+      "properties": {
+        "vsmdir.layout": {
+          "type": "string",
+          "enum": [
+            "single",
+            "dual"
+          ],
+          "enumDescriptions": [
+            "단일 패널",
+            "듀얼 패널"
+          ],
+          "default": "single",
+          "description": "파일 목록을 한 칸 또는 두 칸으로 표시합니다."
+        },
+        "vsmdir.confirmDelete": {
+          "type": "boolean",
+          "default": true,
+          "description": "삭제하기 전에 확인합니다. 삭제한 항목은 휴지통으로 갑니다."
+        },
+        "vsmdir.openInVSCode": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".txt",
+            ".md",
+            ".json",
+            ".js",
+            ".ts",
+            ".py",
+            ".ipynb",
+            ".html",
+            ".css",
+            ".xml",
+            ".yml",
+            ".yaml",
+            ".csv",
+            ".log",
+            ".ini",
+            ".cfg",
+            ".toml",
+            ".sql",
+            ".java",
+            ".c",
+            ".cpp",
+            ".h",
+            ".cs",
+            ".go",
+            ".rs",
+            ".sh",
+            ".ps1",
+            ".bat",
+            ".cmd",
+            ".r",
+            ".svg",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".gif",
+            ".webp",
+            ".bmp"
+          ],
+          "description": "Enter로 열 때 VS Code 편집기에서 여는 확장자입니다. 나머지는 운영체제 기본 앱으로 엽니다."
+        },
+        "vsmdir.functionKeys": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "F2~F9에 연결할 명령입니다. 예: `{\"F3\": {\"title\": \"메모장\", \"command\": \"notepad %F\"}}`. `%F` 현재 파일 전체 경로, `%N` 파일 이름, `%D` 현재 폴더, `%S` 표시한 파일들. 명령은 그 폴더의 터미널에서 실행됩니다."
+        },
+        "vsmdir.keys": {
+          "type": "object",
+          "markdownDescription": "동작별 단축키. **비워 둔 항목은 `vsmdir.keyPreset`(Mdir·Finder)의 값을 씁니다.** 키를 끄려면 공백 한 칸을 넣으세요. 여러 키는 쉼표로 구분합니다. 예: `Ctrl+Shift+C, F5`",
+          "properties": {
+            "open": {
+              "type": "string",
+              "description": "열기·실행 (폴더 들어가기, 파일 열기)"
+            },
+            "parent": {
+              "type": "string",
+              "description": "상위 폴더"
+            },
+            "mark": {
+              "type": "string",
+              "description": "표시하고 한 줄 내려가기"
+            },
+            "clearMarks": {
+              "type": "string",
+              "description": "표시 모두 풀기"
+            },
+            "switchPane": {
+              "type": "string",
+              "description": "듀얼 패널에서 반대쪽 패널로"
+            },
+            "view": {
+              "type": "string",
+              "description": "편집기로 보기"
+            },
+            "copy": {
+              "type": "string",
+              "description": "다른 폴더로 복사"
+            },
+            "move": {
+              "type": "string",
+              "description": "다른 폴더로 이동"
+            },
+            "delete": {
+              "type": "string",
+              "description": "삭제 (휴지통)"
+            },
+            "rename": {
+              "type": "string",
+              "description": "이름 바꾸기"
+            },
+            "mkdir": {
+              "type": "string",
+              "description": "새 폴더"
+            },
+            "newFile": {
+              "type": "string",
+              "description": "새 파일"
+            },
+            "attrib": {
+              "type": "string",
+              "description": "속성 바꾸기"
+            },
+            "clipCopy": {
+              "type": "string",
+              "description": "클립보드에 복사"
+            },
+            "clipCut": {
+              "type": "string",
+              "description": "잘라내기"
+            },
+            "paste": {
+              "type": "string",
+              "description": "붙여넣기"
+            },
+            "compress": {
+              "type": "string",
+              "description": "ZIP 파일로 압축"
+            },
+            "compressMove": {
+              "type": "string",
+              "description": "압축 후 원본 삭제"
+            },
+            "extract": {
+              "type": "string",
+              "description": "압축 풀기"
+            },
+            "mcd": {
+              "type": "string",
+              "description": "MCD - 폴더 찾아 이동"
+            },
+            "qcd": {
+              "type": "string",
+              "description": "QCD - 자주 가는 폴더"
+            },
+            "find": {
+              "type": "string",
+              "description": "파일 찾기"
+            },
+            "cmdline": {
+              "type": "string",
+              "description": "명령 실행"
+            },
+            "terminal": {
+              "type": "string",
+              "description": "터미널 보기"
+            },
+            "menu": {
+              "type": "string",
+              "description": "VSMdir 메뉴 (기능과 키 목록)"
+            },
+            "props": {
+              "type": "string",
+              "description": "속성 / 정보 가져오기"
+            },
+            "copyPath": {
+              "type": "string",
+              "description": "경로 복사"
+            },
+            "reveal": {
+              "type": "string",
+              "description": "파일 탐색기·Finder에서 표시"
+            },
+            "openTerminalHere": {
+              "type": "string",
+              "description": "이 폴더에서 터미널 열기"
+            },
+            "refresh": {
+              "type": "string",
+              "description": "새로 고침"
+            },
+            "toggleLayout": {
+              "type": "string",
+              "description": "단일·듀얼 패널 전환"
+            },
+            "fkey2": {
+              "type": "string",
+              "description": "사용자 명령 F2 (vsmdir.functionKeys)"
+            },
+            "fkey3": {
+              "type": "string",
+              "description": "사용자 명령 F3 (vsmdir.functionKeys)"
+            },
+            "fkey4": {
+              "type": "string",
+              "description": "사용자 명령 F4 (vsmdir.functionKeys)"
+            },
+            "fkey5": {
+              "type": "string",
+              "description": "사용자 명령 F5 (vsmdir.functionKeys)"
+            },
+            "fkey6": {
+              "type": "string",
+              "description": "사용자 명령 F6 (vsmdir.functionKeys)"
+            },
+            "fkey7": {
+              "type": "string",
+              "description": "사용자 명령 F7 (vsmdir.functionKeys)"
+            },
+            "fkey8": {
+              "type": "string",
+              "description": "사용자 명령 F8 (vsmdir.functionKeys)"
+            },
+            "fkey9": {
+              "type": "string",
+              "description": "사용자 명령 F9 (vsmdir.functionKeys)"
+            },
+            "editPath": {
+              "type": "string",
+              "description": "경로 직접 입력"
+            },
+            "toggleTree": {
+              "type": "string",
+              "description": "폴더 트리 열기·닫기"
+            },
+            "toggleHidden": {
+              "type": "string",
+              "description": "숨김 항목 표시 켜기·끄기"
+            },
+            "toggleSystem": {
+              "type": "string",
+              "description": "시스템 항목 표시 켜기·끄기"
+            },
+            "addFavorite": {
+              "type": "string",
+              "description": "즐겨찾기에 추가 (커서의 폴더, 파일이면 지금 폴더)"
+            },
+            "toggleGrid": {
+              "type": "string",
+              "description": "격자 보이기 켜기·끄기"
+            },
+            "selectAll": {
+              "type": "string",
+              "description": "모두 선택"
+            },
+            "back": {
+              "type": "string",
+              "description": "뒤로"
+            },
+            "forward": {
+              "type": "string",
+              "description": "앞으로"
+            },
+            "newTab": {
+              "type": "string",
+              "description": "새 탭"
+            },
+            "openInNewTab": {
+              "type": "string",
+              "description": "새 탭에서 열기"
+            },
+            "closeTab": {
+              "type": "string",
+              "description": "탭 닫기"
+            },
+            "nextTab": {
+              "type": "string",
+              "description": "다음 탭"
+            },
+            "prevTab": {
+              "type": "string",
+              "description": "이전 탭"
+            },
+            "filter": {
+              "type": "string",
+              "description": "목록 필터"
+            },
+            "togglePreview": {
+              "type": "string",
+              "description": "미리보기 창 열기·닫기"
+            },
+            "compare": {
+              "type": "string",
+              "description": "폴더 비교 (듀얼)"
+            },
+            "batchRename": {
+              "type": "string",
+              "description": "일괄 이름 바꾸기"
+            },
+            "folderSizes": {
+              "type": "string",
+              "description": "폴더 크기 계산"
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
+        },
+        "vsmdir.showHidden": {
+          "type": "boolean",
+          "default": false,
+          "description": "숨김 파일·폴더를 표시합니다. Windows가 아니면 이름이 '.'으로 시작하는 항목입니다."
+        },
+        "vsmdir.showSystem": {
+          "type": "boolean",
+          "default": false,
+          "description": "시스템 파일·폴더를 표시합니다 (Windows 전용)."
+        },
+        "vsmdir.showGrid": {
+          "type": "boolean",
+          "default": false,
+          "description": "파일 목록에 격자(칸 구분선)를 표시합니다."
+        },
+        "vsmdir.fonts.toolbar.family": {
+          "type": "string",
+          "default": "",
+          "order": 100,
+          "markdownDescription": "도구 모음의 글꼴. 비워 두면 VS Code 화면 글꼴을 씁니다. 예: `'D2Coding', 'Malgun Gothic'`"
+        },
+        "vsmdir.fonts.toolbar.size": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "order": 101,
+          "markdownDescription": "도구 모음의 글꼴 크기(px). `0`이면 VS Code 기본 크기를 씁니다."
+        },
+        "vsmdir.fonts.pathbar.family": {
+          "type": "string",
+          "default": "",
+          "order": 102,
+          "markdownDescription": "경로 표시줄과 경로 드롭다운의 글꼴. 비워 두면 VS Code 화면 글꼴을 씁니다. 예: `'D2Coding', 'Malgun Gothic'`"
+        },
+        "vsmdir.fonts.pathbar.size": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "order": 103,
+          "markdownDescription": "경로 표시줄과 경로 드롭다운의 글꼴 크기(px). `0`이면 VS Code 기본 크기를 씁니다."
+        },
+        "vsmdir.fonts.tree.family": {
+          "type": "string",
+          "default": "",
+          "order": 104,
+          "markdownDescription": "폴더 트리의 글꼴. 비워 두면 VS Code 화면 글꼴을 씁니다. 예: `'D2Coding', 'Malgun Gothic'`"
+        },
+        "vsmdir.fonts.tree.size": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "order": 105,
+          "markdownDescription": "폴더 트리의 글꼴 크기(px). `0`이면 VS Code 기본 크기를 씁니다."
+        },
+        "vsmdir.fonts.list.family": {
+          "type": "string",
+          "default": "",
+          "order": 106,
+          "markdownDescription": "파일 목록의 글꼴. 비워 두면 VS Code 화면 글꼴을 씁니다. 예: `'D2Coding', 'Malgun Gothic'`"
+        },
+        "vsmdir.fonts.list.size": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "order": 107,
+          "markdownDescription": "파일 목록의 글꼴 크기(px). `0`이면 VS Code 기본 크기를 씁니다."
+        },
+        "vsmdir.fonts.status.family": {
+          "type": "string",
+          "default": "",
+          "order": 108,
+          "markdownDescription": "상태 표시줄의 글꼴. 비워 두면 VS Code 화면 글꼴을 씁니다. 예: `'D2Coding', 'Malgun Gothic'`"
+        },
+        "vsmdir.fonts.status.size": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 40,
+          "order": 109,
+          "markdownDescription": "상태 표시줄의 글꼴 크기(px). `0`이면 VS Code 기본 크기를 씁니다."
+        },
+        "vsmdir.keyPreset": {
+          "type": "string",
+          "enum": [
+            "mdir",
+            "finder"
+          ],
+          "default": "mdir",
+          "order": 0,
+          "enumDescriptions": [
+            "Mdir 단축키 (Alt+C 복사, Alt+M 이동, Enter 열기, Space 표시 …)",
+            "Mac Finder 단축키 (Mod+↓ 열기, Mod+↑ 상위, Enter 이름 바꾸기, Space 훑어보기 …)"
+          ],
+          "markdownDescription": "단축키 묶음. 여기서 고른 묶음 위에 `vsmdir.keys`에 직접 적은 항목만 덮어씁니다. `Mod`는 Windows에서 Ctrl, Mac에서 Cmd입니다."
+        }
+      }
+    },
+    "keybindings": [
+      {
+        "key": "ctrl+alt+m",
+        "mac": "ctrl+alt+m",
+        "command": "vsmdir.toggle"
+      }
+    ]
+  }
+}

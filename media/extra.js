@@ -1,0 +1,286 @@
+// VSMdir 웹뷰: 이동 기록(뒤로·앞으로), 탭, 목록 필터, 미리보기, 폴더 비교, 폴더 크기, Git 표시
+// main.js·nav.js 의 전역(panes, go, render, samePath, ui …)을 쓴다
+
+const nkey = n => (platform === 'linux' ? n : n.toLowerCase());
+
+// ---------------------------------------------------------------- 탭과 이동 기록
+// 탭마다 경로와 이동 기록을 따로 가진다
+const newTabObj = path => ({ path, hist: [path], hpos: 0, name: null });
+const tabOf = p => p.tabs[p.tab];
+
+function initTabs(p, saved, start) {
+  const list = saved?.list?.length ? saved.list : [start];
+  p.tabs = list.map(newTabObj);
+  p.tab = Math.max(0, Math.min(saved?.cur || 0, p.tabs.length - 1));
+  tabOf(p).path = start;
+  tabOf(p).hist = [start];
+}
+
+// 목록이 다른 폴더로 바뀌었을 때 (list 메시지에서 부른다)
+function onNavigated(p, newPath) {
+  if (!p.tabs.length) p.tabs = [newTabObj(newPath)];
+  const t = tabOf(p);
+  if (p.histNav) p.histNav = false;
+  else if (!t.hist[t.hpos] || !samePath(t.hist[t.hpos], newPath)) {
+    t.hist = t.hist.slice(0, t.hpos + 1);
+    t.hist.push(newPath);
+    if (t.hist.length > 50) t.hist.shift();
+    t.hpos = t.hist.length - 1;
+  }
+  t.path = newPath;
+  // 다른 폴더로 가면 필터와 비교 표시는 푼다
+  if (p.filter) { p.filter = ''; const f = p.el && $('.filter', p.el); if (f) f.value = ''; }
+  if (panes.some(x => x.cmp)) clearCompare(p);
+  renderTabs(p);
+  updateNavButtons(p);
+}
+
+function back(p) {
+  const t = tabOf(p);
+  if (t.hpos <= 0) return;
+  t.hpos--; p.histNav = true;
+  go(p, t.hist[t.hpos], t.hist[t.hpos + 1]);
+}
+function forward(p) {
+  const t = tabOf(p);
+  if (t.hpos >= t.hist.length - 1) return;
+  t.hpos++; p.histNav = true;
+  go(p, t.hist[t.hpos]);
+}
+function updateNavButtons(p) {
+  if (!p.el || !p.tabs.length) return;
+  const t = tabOf(p);
+  $('.btn-back', p.el).disabled = t.hpos <= 0;
+  $('.btn-fwd', p.el).disabled = t.hpos >= t.hist.length - 1;
+  $('.btn-up', p.el).disabled = !p.data?.parent;
+}
+
+function newTab(p, path = p.data?.path) {
+  if (!path) return;
+  tabOf(p).name = p.items[p.cur]?.name;
+  p.tabs.push(newTabObj(path));
+  p.tab = p.tabs.length - 1;
+  p.histNav = true;
+  go(p, path);
+  renderTabs(p);
+}
+function switchTab(p, k) {
+  if (k === p.tab || !p.tabs[k]) return;
+  tabOf(p).name = p.items[p.cur]?.name;
+  p.tab = k;
+  p.histNav = true;
+  go(p, tabOf(p).path, tabOf(p).name);
+  renderTabs(p);
+}
+function closeTab(p, k = p.tab) {
+  if (p.tabs.length < 2) return;
+  p.tabs.splice(k, 1);
+  if (p.tab > k || p.tab >= p.tabs.length) p.tab--;      // 지금 탭을 닫으면 오른쪽(없으면 왼쪽) 탭으로
+  p.histNav = true;
+  go(p, tabOf(p).path, tabOf(p).name);
+  renderTabs(p);
+}
+// 탭이 하나뿐이면 탭 줄을 숨긴다
+function renderTabs(p) {
+  if (!p.el) return;
+  const box = $('.tabs', p.el);
+  box.classList.toggle('one', p.tabs.length < 2);
+  box.innerHTML = p.tabs.map((t, k) => {
+    const label = t.path.split(sep).filter(Boolean).pop() || t.path;
+    return `<div class="tab${k === p.tab ? ' on' : ''}" data-k="${k}" title="${esc(t.path)}"><span>${esc(label)}</span>`
+      + `<button class="tclose" data-k="${k}" title="탭 닫기"><i class="codicon codicon-close"></i></button></div>`;
+  }).join('') + '<button class="tnew" title="새 탭"><i class="codicon codicon-add"></i></button>';
+  sendState();
+}
+
+// ---------------------------------------------------------------- 필터
+// 글자를 치면 그 글자가 들어간 항목만, * ? 를 쓰면 이름 전체가 그 꼴인 항목만 보인다
+function matchFilter(p, name) {
+  const f = p.filter;
+  if (!f) return true;
+  if (/[*?]/.test(f)) {
+    if (p.filterRe?.src !== f) {
+      const re = f.split(/([*?])/).map(x => (x === '*' ? '.*' : x === '?' ? '.' : x.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
+      p.filterRe = { src: f, re: new RegExp('^(' + re.split(/\s*[;,]\s*/).join('|') + ')$', 'i') };
+    }
+    return p.filterRe.re.test(name);
+  }
+  return name.toLowerCase().includes(f.toLowerCase());
+}
+function applyFilter(p) {
+  const name = p.items[p.cur]?.name;
+  build(p);
+  p.marked.clear();
+  p.cur = Math.max(0, p.items.findIndex(e => e.name === name));
+  if (p.cur === 0 && p.items[0]?.up && p.items.length > 1 && p.filter) p.cur = 1;
+  render(p);
+}
+
+// ---------------------------------------------------------------- 미리보기
+ui.preview = ui.preview || { open: false, width: 380 };
+let pvId = 0, pvPath = null, pvTimer;
+function setPreviewOpen(open) {
+  ui.preview.open = open;
+  saveUi();
+  document.body.classList.toggle('preview-open', open);
+  document.documentElement.style.setProperty('--preview-w', ui.preview.width + 'px');
+  $('[data-act="togglePreview"]')?.classList.toggle('on', open);
+  pvPath = null;
+  if (open) schedulePreview();
+  visible().forEach(fitCrumbs);
+}
+function schedulePreview() {
+  if (!ui.preview.open) return;
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(() => {
+    const p = panes[active], e = p.items[p.cur];
+    const target = !e ? null : e.up ? p.data?.path : e.path;
+    if (!target || target === pvPath) return;
+    pvPath = target;
+    vscode.postMessage({ type: 'preview', id: ++pvId, path: target });
+  }, 120);
+}
+const fmtBytes = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+function onPreview(m) {
+  if (m.id !== pvId) return;
+  const box = $('#preview');
+  const head = `<div class="pvhead">${iconHtml(m.name || '', !!m.isDir, false)}<span>${esc(m.name || '')}</span></div>`;
+  let body = '';
+  if (m.kind === 'image') body = `<div class="pvimg"><img src="${esc(m.uri)}" alt=""></div>`;
+  else if (m.kind === 'video') body = `<video class="pvmedia" controls src="${esc(m.uri)}"></video>`;
+  else if (m.kind === 'audio') body = `<audio class="pvmedia" controls src="${esc(m.uri)}"></audio>`;
+  else if (m.kind === 'text') body = '<pre class="pvtext"></pre>';
+  else if (m.kind === 'dir') body = `<div class="pvinfo">폴더 ${m.dirs.toLocaleString()}개 · 파일 ${m.files.toLocaleString()}개</div>`;
+  else if (m.kind === 'error') body = `<div class="pvinfo err">${esc(m.message)}</div>`;
+  else body = '<div class="pvinfo">미리 볼 수 없는 파일입니다</div>';
+  const meta = [m.isDir ? '' : m.size != null ? fmtBytes(m.size) : '', m.mtime ? fmtDate(m.mtime) : ''].filter(Boolean).join(' · ');
+  box.innerHTML = head + `<div class="pvbody">${body}</div><div class="pvmeta">${esc(meta)}${m.cut ? ' · 앞부분만 표시' : ''}</div>`;
+  if (m.kind === 'text') $('.pvtext', box).textContent = m.text;     // 글은 textContent 로 넣어 HTML로 해석되지 않게 한다
+}
+function wirePreview() {
+  $('.psplit').addEventListener('mousedown', e => {
+    e.preventDefault();
+    const startX = e.clientX, startW = ui.preview.width;
+    const onMove = ev => {
+      ui.preview.width = Math.round(Math.max(200, Math.min(innerWidth * 0.7, startW - (ev.clientX - startX))));
+      document.documentElement.style.setProperty('--preview-w', ui.preview.width + 'px');
+    };
+    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); saveUi(); visible().forEach(fitCrumbs); };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+  $('#preview').dataset.vscodeContext = '{"preventDefaultContextMenuItems":true}';
+}
+
+// ---------------------------------------------------------------- 폴더 비교 (듀얼)
+// 한쪽에만 있는 항목, 더 최신인 파일을 색으로 표시하고 표시(선택)해 둔다. 그대로 복사하면 맞춰진다
+function compare() {
+  if (layout !== 'dual' || !panes[0].data || !panes[1].data) {
+    const p = panes[active];
+    if (p.el) $('.cmpinfo', p.el).textContent = '폴더 비교는 듀얼 화면에서 쓸 수 있습니다';
+    return;
+  }
+  if (panes.some(x => x.cmp)) return clearCompare();
+  const idx = p => new Map(p.items.filter(e => !e.up).map(e => [nkey(e.name), e]));
+  const [ia, ib] = panes.map(idx);
+  const diff = (p, other) => {
+    const m = new Map();
+    for (const e of p.items) {
+      if (e.up) continue;
+      const o = other.get(nkey(e.name));
+      let c = null;
+      if (!o) c = 'only';
+      else if (e.isDir !== o.isDir) c = 'diff';
+      else if (!e.isDir) {
+        const d = e.mtime - o.mtime;
+        if (Math.abs(d) > 2000) c = d > 0 ? 'newer' : 'older';
+        else if (e.size !== o.size) c = 'diff';
+      }
+      if (c) m.set(nkey(e.name), c);
+    }
+    return m;
+  };
+  panes[0].cmp = diff(panes[0], ib);
+  panes[1].cmp = diff(panes[1], ia);
+  for (const p of panes) {
+    p.marked.clear();
+    p.items.forEach((e, i) => { const c = p.cmp.get(nkey(e.name)); if (c === 'only' || c === 'newer') p.marked.add(i); });
+    const cnt = k => [...p.cmp.values()].filter(v => v === k).length;
+    const parts = [['only', '한쪽에만'], ['newer', '더 최신'], ['older', '더 오래됨'], ['diff', '다름']].filter(([k]) => cnt(k)).map(([k, l]) => `${l} ${cnt(k)}`);
+    $('.cmpinfo', p.el).textContent = parts.length ? '비교: ' + parts.join(' · ') : '비교: 같음';
+    render(p);
+  }
+}
+function clearCompare() {
+  for (const p of panes) {
+    if (!p.cmp) continue;
+    p.cmp = null;
+    if (p.el) { $('.cmpinfo', p.el).textContent = ''; if (p.data) render(p); }
+  }
+}
+
+// ---------------------------------------------------------------- 폴더 크기
+const dirSizes = new Map();
+function onDirSize(m) {
+  dirSizes.set(nkey(m.path), m.size);
+  for (const p of visible()) {
+    const i = p.items.findIndex(e => e.isDir && !e.up && samePath(e.path, m.path));
+    if (i < 0) continue;
+    p.items[i].size = m.size; p.items[i].sized = true;
+    const cell = $('tbody', p.el).children[i]?.querySelector('.c-size');
+    if (cell) cell.textContent = fmtSize(p.items[i]);
+  }
+}
+
+// ---------------------------------------------------------------- Git 표시
+const GIT_CLS = { M: 'mod', A: 'add', U: 'untracked', D: 'del', '!': 'conflict' };
+const gitOf = (p, e) => (p.git && !e.up ? p.git[nkey(e.name)] : null);
+
+// ---------------------------------------------------------------- 연결
+const EXTRA_ACTIONS = {
+  back, forward, newTab: p => newTab(p), closeTab: p => closeTab(p),
+  nextTab: p => switchTab(p, (p.tab + 1) % p.tabs.length), prevTab: p => switchTab(p, (p.tab - 1 + p.tabs.length) % p.tabs.length),
+  openInNewTab: p => { const e = p.items[p.cur]; newTab(p, e && e.isDir && !e.up ? e.path : p.data?.path); },
+  filter: p => { const f = $('.filter', p.el); f.focus(); f.select(); },
+  togglePreview: () => setPreviewOpen(!ui.preview.open),
+  compare,
+};
+function runExtra(p, action) {
+  const fn = EXTRA_ACTIONS[action];
+  if (!fn) return false;
+  fn(p);
+  return true;
+}
+
+function wireExtra(p) {
+  const el = p.el;
+  $('.btn-back', el).addEventListener('click', () => { setActive(p.i); back(p); });
+  $('.btn-fwd', el).addEventListener('click', () => { setActive(p.i); forward(p); });
+  // 마우스의 뒤로·앞으로 버튼
+  el.addEventListener('mouseup', e => { if (e.button === 3) { back(p); e.preventDefault(); } else if (e.button === 4) { forward(p); e.preventDefault(); } });
+  // 탭
+  $('.tabs', el).addEventListener('click', e => {
+    setActive(p.i);
+    const c = e.target.closest('.tclose'), t = e.target.closest('.tab');
+    if (c) closeTab(p, +c.dataset.k);
+    else if (e.target.closest('.tnew')) newTab(p);
+    else if (t) switchTab(p, +t.dataset.k);
+  });
+  $('.tabs', el).addEventListener('auxclick', e => { const t = e.target.closest('.tab'); if (t && e.button === 1) closeTab(p, +t.dataset.k); });
+  // 폴더를 가운데 버튼으로 누르면 새 탭에서 연다
+  $('tbody', el).addEventListener('auxclick', e => {
+    if (e.button !== 1) return;
+    const tr = e.target.closest('tr.row'), it = tr && p.items[+tr.dataset.i];
+    if (it && it.isDir && !it.up) { e.preventDefault(); newTab(p, it.path); }
+  });
+  // 필터 입력칸
+  const f = $('.filter', el);
+  f.addEventListener('focus', () => { setActive(p.i); vscode.postMessage({ type: 'inputFocus', value: true }); });
+  f.addEventListener('blur', () => vscode.postMessage({ type: 'inputFocus', value: false }));
+  f.addEventListener('input', () => { p.filter = f.value.trim(); applyFilter(p); });
+  f.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { f.value = ''; p.filter = ''; applyFilter(p); focusPane(); }
+    else if (e.key === 'Enter' || e.key === 'ArrowDown') { focusPane(); e.preventDefault(); }
+    e.stopPropagation();
+  });
+}
