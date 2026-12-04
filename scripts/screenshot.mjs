@@ -109,7 +109,7 @@ function reply(m) {
 <script src="${url(path.join(media, 'finder.js'))}"></script>
 </body></html>`;
 
-// 사이드바 트리: 작업 영역 보기에서 vsmdir-demo 를 펼친 모습
+// 사이드바 트리: 워크스페이스 영역에서 vsmdir-demo 를 펼치고, 즐겨찾기·파일 시스템 영역은 접은 모습
 const row = (depth, chev, icon, label, cls = '') => `<div class="row ${cls}">${'<span class="ind"></span>'.repeat(depth)}`
   + `<i class="codicon codicon-chevron-${chev} chev"></i><i class="codicon codicon-${icon} ico"></i><span>${label}</span></div>`;
 const tree = [row(0, 'down', 'root-folder', 'vsmdir-demo', 'sel'),
@@ -134,7 +134,8 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; backgrou
 .shead { height: 35px; display: flex; align-items: center; padding: 0 12px 0 20px; font-size: 11px; letter-spacing: .04em; }
 .vhead { height: 22px; display: flex; align-items: center; padding: 0 8px 0 4px; font-size: 11px; font-weight: 700; }
 .vhead .t { flex: 1; display: flex; align-items: center; gap: 2px; }
-.vhead .b { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 16px; border-radius: 5px; }
+.vhead.shut { border-top: 1px solid #2b2b2b; }
+.grow { flex: 1; min-height: 0; overflow: hidden; }
 .row { height: 22px; display: flex; align-items: center; padding-left: 8px; white-space: nowrap; }
 .row .chev { font-size: 16px; width: 16px; }
 .row .ico { font-size: 16px; margin: 0 6px 0 2px; }
@@ -157,9 +158,10 @@ iframe { flex: 1; border: none; width: 100%; background: #1f1f1f; }
     <i class="codicon codicon-extensions"></i><span class="vsm on"></span></div>
   <div class="side">
     <div class="shead">VSMDIR</div>
-    <div class="vhead"><span class="t"><i class="codicon codicon-chevron-down"></i>VS CODE 작업 영역</span>
-      <span class="b"><i class="codicon codicon-root-folder"></i></span><span class="b"><i class="codicon codicon-server"></i></span></div>
-    ${tree}
+    <div class="vhead"><span class="t"><i class="codicon codicon-chevron-down"></i>워크스페이스</span></div>
+    <div class="grow">${tree}</div>
+    <div class="vhead shut"><span class="t"><i class="codicon codicon-chevron-right"></i>즐겨찾기</span></div>
+    <div class="vhead shut"><span class="t"><i class="codicon codicon-chevron-right"></i>파일 시스템</span></div>
   </div>
   <div class="ed">
     <div class="tabs"><div class="tab"><span class="vsm"></span>VSMdir<i class="codicon codicon-close x"></i></div></div>

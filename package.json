@@ -64,8 +64,16 @@
     "views": {
       "vsmdir-bar": [
         {
-          "id": "vsmdir.tree",
-          "name": "폴더"
+          "id": "vsmdir.tree.ws",
+          "name": "워크스페이스"
+        },
+        {
+          "id": "vsmdir.tree.fav",
+          "name": "즐겨찾기"
+        },
+        {
+          "id": "vsmdir.tree.fs",
+          "name": "파일 시스템"
         }
       ]
     },
@@ -394,18 +402,6 @@
         "command": "vsmdir.treeOpen",
         "title": "트리의 폴더 열기",
         "category": "VSMdir"
-      },
-      {
-        "command": "vsmdir.treeModeFs",
-        "title": "전체 파일 시스템",
-        "category": "VSMdir",
-        "icon": "$(server)"
-      },
-      {
-        "command": "vsmdir.treeModeWs",
-        "title": "VS Code 작업 영역",
-        "category": "VSMdir",
-        "icon": "$(root-folder)"
       },
       {
         "command": "vsmdir.treePaste",
@@ -1035,60 +1031,48 @@
       "view/item/context": [
         {
           "command": "vsmdir.searchInFolder",
-          "when": "view == vsmdir.tree && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
           "group": "0_workspace@2"
         },
         {
           "command": "vsmdir.openWorkspace",
-          "when": "view == vsmdir.tree && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
           "group": "0_workspace@1"
         },
         {
           "command": "vsmdir.addFavorite",
-          "when": "view == vsmdir.tree && viewItem != group && viewItem == folder",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem == folder",
           "group": "1_fav@1"
         },
         {
           "command": "vsmdir.removeFavorite",
-          "when": "view == vsmdir.tree && viewItem != group && viewItem == favorite",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem == favorite",
           "group": "1_fav@1"
         },
         {
           "command": "vsmdir.openTerminalHere",
-          "when": "view == vsmdir.tree && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
           "group": "2_open@1"
         },
         {
           "command": "vsmdir.reveal",
-          "when": "view == vsmdir.tree && viewItem != group && !isMac",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && !isMac",
           "group": "2_open@2"
         },
         {
           "command": "vsmdir.revealMac",
-          "when": "view == vsmdir.tree && viewItem != group && isMac",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && isMac",
           "group": "2_open@2"
         },
         {
           "command": "vsmdir.copyPath",
-          "when": "view == vsmdir.tree && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
           "group": "3_path@1"
         },
         {
           "command": "vsmdir.paste",
-          "when": "view == vsmdir.tree && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
           "group": "3_path@0"
-        }
-      ],
-      "view/title": [
-        {
-          "command": "vsmdir.treeModeWs",
-          "when": "view == vsmdir.tree",
-          "group": "navigation@1"
-        },
-        {
-          "command": "vsmdir.treeModeFs",
-          "when": "view == vsmdir.tree",
-          "group": "navigation@2"
         }
       ]
     },
@@ -1542,19 +1526,22 @@
         "key": "ctrl+v",
         "mac": "cmd+v",
         "command": "vsmdir.treePaste",
-        "when": "focusedView == vsmdir.tree"
+        "when": "focusedView =~ /^vsmdir\\.tree\\./"
       },
       {
         "key": "tab",
         "command": "vsmdir.focusList",
-        "when": "focusedView == vsmdir.tree"
+        "when": "focusedView =~ /^vsmdir\\.tree\\./"
       }
     ],
     "viewsWelcome": [
       {
-        "view": "vsmdir.tree",
-        "when": "vsmdir.treeMode == ws",
-        "contents": "이 창에 열린 VS Code 작업 영역이 없습니다.\n[폴더 열기](command:workbench.action.files.openFolder)\n[전체 파일 시스템 보기](command:vsmdir.treeModeFs)"
+        "view": "vsmdir.tree.ws",
+        "contents": "이 창에 열린 VS Code 작업 영역이 없습니다.\n[폴더 열기](command:workbench.action.files.openFolder)"
+      },
+      {
+        "view": "vsmdir.tree.fav",
+        "contents": "즐겨찾기가 없습니다. 폴더를 우클릭해 즐겨찾기에 추가하세요."
       }
     ]
   }

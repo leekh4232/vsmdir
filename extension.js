@@ -717,18 +717,14 @@ function activate(context) {
     openPanel();
   });
   // 사이드바 트리: 활동 막대 아이콘으로 보기를 열면 목록(편집기 탭)도 연다
-  // 보기 제목 줄 버튼으로 전체 파일 시스템(fs)과 VS Code 작업 영역(ws)을 오간다. 처음에는 작업 영역이 있으면 ws
+  // 워크스페이스(ws)·즐겨찾기(fav)·파일 시스템(fs) 세 보기가 위아래로 놓이고 저마다 접고 편다
   trees = createTrees(context, {
     groups: treeGroups, drop: (paths, dest) => drop(paths, dest, 'auto'),
-    mode: ext.globalState.get('treeMode') || ((vscode.workspace.workspaceFolders || []).length ? 'ws' : 'fs'),
-    onMode: m => ext.globalState.update('treeMode', m),
     shown: d => (!d.hidden || cfg().get('showHidden')) && (!d.system || cfg().get('showSystem')),
     onVisible: () => { if (!panel) openPanel(true); },
   });
   // 사이드바 트리에서 Cmd/Ctrl+V: 트리에서 고른 폴더에 붙여넣는다
   reg('vsmdir.treePaste', () => { const n = trees.selection(); if (n && !n.isGroup) A.paste(n); });
-  reg('vsmdir.treeModeFs', () => trees.setMode('fs'));
-  reg('vsmdir.treeModeWs', () => trees.setMode('ws'));
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => trees.refresh()));
   // 트리에서 폴더를 누르면 목록이 그 폴더로 간다. 포커스는 트리에 남겨 키보드로 계속 고를 수 있게 한다
   reg('vsmdir.treeOpen', n => {
@@ -887,7 +883,7 @@ A.revealInExplorer = arg => {
   if (!vscode.workspace.getWorkspaceFolder(vscode.Uri.file(p))) return status('VS Code 작업 영역 밖의 항목입니다');
   vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(p));
 };
-A.focusTree = () => vscode.commands.executeCommand('vsmdir.tree.focus');
+A.focusTree = () => trees.focus();
 
 const viewOpts = () => ({ showHidden: !!cfg().get('showHidden'), showSystem: !!cfg().get('showSystem') });
 // 화면 모양: 격자, 영역별 글꼴·크기
@@ -1010,15 +1006,14 @@ A.removeFavorite = async arg => {
   await setFavorites(favorites().filter(x => !ops.samePath(x, p)));
 };
 
-// 사이드바 트리의 뿌리
-//  - fs(전체 파일 시스템): '드라이브' 묶음과 '즐겨찾기' 묶음. 목록 폴더를 표시할 때는 드라이브 쪽을 먼저 찾는다
-//  - ws(VS Code 작업 영역): 지금 창의 작업 영역 폴더. 저장하지 않고 창마다 바뀐다
-//  묶음 순서는 Finder 사이드바처럼 즐겨찾기 → 최근 폴더 → 드라이브. rank 는 목록 폴더를 찾을 때의 우선순위
+// 사이드바 트리의 뿌리 (보기마다)
+//  - ws(워크스페이스): 지금 창의 작업 영역 폴더. 저장하지 않고 창마다 바뀐다
+//  - fav(즐겨찾기): 즐겨찾기 폴더, 그 아래에 '최근 폴더' 묶음
+//  - fs(파일 시스템): 드라이브
 function treeGroups(mode) {
   if (mode === 'ws') return [{ id: 'ws', roots: (vscode.workspace.workspaceFolders || []).map(w => ({ label: w.name, icon: 'root-folder', path: w.uri.fsPath, ws: true })) }];
-  return [{ id: 'fav', label: '즐겨찾기', icon: 'star-full', rank: 1, roots: favRoots() },
-    { id: 'recent', label: '최근 폴더', icon: 'history', rank: 2, roots: recentRoots() },
-    { id: 'drive', label: '드라이브', icon: 'server', rank: 0, roots: driveRoots() }];
+  if (mode === 'fav') return [{ id: 'fav', roots: favRoots() }, { id: 'recent', label: '최근 폴더', icon: 'history', roots: recentRoots() }];
+  return [{ id: 'drive', roots: driveRoots() }];
 }
 function recentRoots() {
   return ext.globalState.get('recent', []).filter(p => fs.existsSync(p)).map(p => ({ label: path.basename(p) || p, icon: 'folder', path: p, recent: true }));
