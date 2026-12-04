@@ -113,7 +113,8 @@ function reply(m) {
 const row = (depth, chev, icon, label, cls = '') => `<div class="row ${cls}">${'<span class="ind"></span>'.repeat(depth)}`
   + `<i class="codicon codicon-chevron-${chev} chev"></i><i class="codicon codicon-${icon} ico"></i><span>${label}</span></div>`;
 const tree = [row(0, 'down', 'root-folder', 'vsmdir-demo', 'sel'),
-  ...dirs.map(d => row(1, 'right', 'folder', d, d === 'src' ? 'mod' : ''))].join('');
+  ...dirs.map(d => row(1, 'right', 'folder', d, d === 'src' ? 'mod' : '')),
+  ...files.map(([f]) => row(1, 'none', 'file', f))].join('');
 
 const page = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <link rel="stylesheet" href="${url(path.join(media, 'codicons', 'codicon.css'))}">

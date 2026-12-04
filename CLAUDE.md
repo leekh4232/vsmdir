@@ -13,7 +13,7 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 | `lib/fsops.js` | 목록·하위 폴더·숨김/시스템 속성(Windows는 `dir /a:h`·`/a:s`), 드라이브, OS 클립보드, 폴더 크기 |
 | `lib/git.js` | 내장 `vscode.git` API로 파일별 Git 상태, 스테이징·되돌리기 대상, 비교 대상 |
 | `lib/icontheme.js` | 현재 파일 아이콘 테마 JSON을 읽어 웹뷰용 CSS 생성 |
-| `lib/tree.js` | 사이드바(활동 막대 `vsmdir-bar`)의 폴더 트리 보기 셋 `vsmdir.tree.ws`(워크스페이스)·`vsmdir.tree.fav`(즐겨찾기, 최근 폴더 묶음)·`vsmdir.tree.fs`(파일 시스템). VS Code 기본 트리(`TreeDataProvider`)라서 탐색기처럼 위아래로 놓이고 제목 줄로 접고 폄. 목록 폴더 따라 펼치기(`reveal`, 펼쳐진 보기 중 `ws`→`fs`→`fav` 순서로 한 곳), 끌어다 놓기 |
+| `lib/tree.js` | 사이드바(활동 막대 `vsmdir-bar`)의 폴더 트리 보기 셋 `vsmdir.tree.ws`(워크스페이스)·`vsmdir.tree.fav`(즐겨찾기, 최근 폴더 묶음)·`vsmdir.tree.fs`(파일 시스템). VS Code 기본 트리(`TreeDataProvider`)라서 탐색기처럼 위아래로 놓이고 제목 줄로 접고 폄. 폴더 아래에 하위 폴더와 파일을 함께 보임(파일 마디는 `isFile`, 누르면 `openItem`). 목록 폴더 따라 펼치기(`reveal`, 펼쳐진 보기 중 `ws`→`fs`→`fav` 순서로 한 곳), 끌어다 놓기 |
 | `lib/keypresets.js` | 단축키 묶음 `MDIR`·`FINDER`. `vsmdir.keys`는 사용자가 덮어쓴 값만 담음 |
 | `media/main.js` | 웹뷰 본체: 패널(하나)·목록 그리기·키 처리·메시지 처리 |
 | `media/nav.js` | 경로 표시줄(드롭다운), 끌어다 놓기 |
@@ -25,7 +25,7 @@ Mdir 스타일 파일 관리자 VS Code 확장. 빌드 단계 없는 순수 JS(`
 - VSMdir 창(웹뷰 패널)은 여러 개 열 수 있음(새 VSMdir 창). `extension.js`의 `views` Map이 창마다 상태·폴더 감시를 들고, `panel`·`state`는 마지막으로 앞에 있던 창을 가리킴. 창에서 온 메시지에는 그 창으로 답함
 - `p.items`에 그룹 머리줄(`hdr: true`)이 섞일 수 있음. 커서 이동·표시·열기에서 `hdr`를 건너뜀(`skipHdr`)
 - 웹뷰 CSP가 인라인 `style="…"` 속성을 막음. 스타일은 클래스나 `el.style.setProperty`·CSSOM으로 줌
-- 목록 우클릭 메뉴는 `data-vscode-context`(`webviewSection`: `item`·`background`)와 `package.json`의 `webview/context` 메뉴로 만듦. 트리 우클릭 메뉴는 `view/item/context`(`view =~ /^vsmdir\.tree\./`, `viewItem`: `folder`·`favorite`·`workspace`, 묶음 마디는 `group`)
+- 목록 우클릭 메뉴는 `data-vscode-context`(`webviewSection`: `item`·`background`)와 `package.json`의 `webview/context` 메뉴로 만듦. 트리 우클릭 메뉴는 `view/item/context`(`view =~ /^vsmdir\.tree\./`, `viewItem`: `folder`·`favorite`·`workspace`, 파일은 `file`·`fileArchive`, 묶음 마디는 `group`). 트리의 파일에서 부른 명령은 `onTreeFile`이 `treeFile`을 잠깐 세워 `selection()`·`cwd()`가 그 파일을 가리키게 함. 그래서 목록용 동작(`A.*`)은 대상을 첫 `await` 전에 정해야 함
 - 듀얼 패널·폴더 비교는 2026-12-03에 사용자 결정으로 뺌. 웹뷰의 `panes` 배열은 길이 1로 남겨 둠
 - 새 동작을 넣을 때는 `package.json`(명령·`vsmdir.keys` 속성·메뉴), `lib/keypresets.js`(두 묶음 모두), `extension.js` 또는 웹뷰의 동작 표를 함께 고침
 

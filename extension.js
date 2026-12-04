@@ -25,12 +25,15 @@ const mcdCache = new Map();
 
 const cfg = () => vscode.workspace.getConfiguration('vsmdir');
 const pane = (i = state.active) => state.panes[i];
-const cwd = () => pane()?.path;
+// 사이드바 트리의 파일에서 부른 명령이 도는 동안 그 파일의 경로. 목록의 커서·표시 대신 이 파일을 대상으로 삼는다 (onTreeFile)
+let treeFile = null;
+const cwd = () => (treeFile ? path.dirname(treeFile) : pane()?.path);
 const post = m => panel && panel.webview.postMessage(m);
 const isBg = arg => arg && arg.webviewSection === 'background';
 const err = e => vscode.window.showErrorMessage('VSMdir: ' + (e.message || e));
 
 function selection() {
+  if (treeFile) return [treeFile];
   const p = pane();
   if (!p) return [];
   if (p.marked.length) return p.marked;
@@ -162,7 +165,7 @@ A.undo = async () => {
 
 A.open = () => { const c = pane()?.cur; if (c) post({ type: 'enter', pane: state.active }); };
 A.view = () => {
-  const c = pane()?.cur;
+  const c = treeFile ? { path: treeFile } : pane()?.cur;
   if (!c || c.isDir) return;
   vscode.commands.executeCommand('vscode.open', vscode.Uri.file(c.path), { preview: true, viewColumn: vscode.ViewColumn.Beside });
 };
@@ -201,7 +204,7 @@ A.delete = async () => {
 A.rename = async () => {
   // 하나만 바꿀 때는 Finder·탐색기처럼 목록 안에서 바로 바꾼다 (웹뷰가 입력칸을 띄우고 renameTo 로 알려 줌)
   const sel = selection();
-  if (sel.length === 1 && panel) return post({ type: 'inlineRename', path: sel[0] });
+  if (sel.length === 1 && panel && !treeFile) return post({ type: 'inlineRename', path: sel[0] });
   let last;
   for (const p of selection()) {
     const name = path.basename(p), extLen = path.extname(name).length;
@@ -338,6 +341,7 @@ function openFolderInOS(dir) {
   else vscode.env.openExternal(vscode.Uri.file(dir));
 }
 A.reveal = arg => {
+  if (arg?.isFile) return vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(arg.path));
   if (arg?.path) return openFolderInOS(arg.path);
   const s = isBg(arg) ? [] : selection();
   if (!s.length) return openFolderInOS(cwd());
@@ -523,7 +527,7 @@ A.compressMove = () => compress(true);
 
 // Ctrl+X 압축 풀기
 A.extract = async () => {
-  const c = pane()?.cur;
+  const c = treeFile ? { name: path.basename(treeFile), path: treeFile } : pane()?.cur;
   if (!c || c.isDir || !ops.isArchive(c.name)) { vscode.window.setStatusBarMessage('VSMdir: 압축 파일에서 사용하세요', 3000); return; }
   const dir = cwd(), base = path.parse(c.name).name.replace(/\.tar$/i, '');
   const dest = await pickFolder(`압축 풀기 - ${c.name}`, [
@@ -724,24 +728,36 @@ function activate(context) {
     onVisible: () => { if (!panel) openPanel(true); },
   });
   // 사이드바 트리에서 Cmd/Ctrl+V: 트리에서 고른 폴더에 붙여넣는다
+  // 트리의 파일에서 부른 명령: 명령이 대상을 정하는 동안(첫 await 전까지) 그 파일을 대상으로 삼고, 파일을 바꾸는 명령이면 끝난 뒤 트리를 다시 그린다
+  const CHANGES = ['rename', 'delete', 'copy', 'move', 'compress', 'extract', 'attrib'];
+  const onTreeFile = (k, a) => {
+    if (!a[0]?.isFile) return A[k](...a);
+    treeFile = a[0].path;
+    let r;
+    try { r = A[k](...a); } finally { treeFile = null; }
+    return CHANGES.includes(k) ? Promise.resolve(r).finally(() => trees.refresh()) : r;
+  };
   reg('vsmdir.treePaste', () => { const n = trees.selection(); if (n && !n.isGroup) A.paste(n); });
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => trees.refresh()));
   // 트리에서 폴더를 누르면 목록이 그 폴더로 간다. 포커스는 트리에 남겨 키보드로 계속 고를 수 있게 한다
+  // 파일을 누르면 목록에서 Enter 를 누른 것처럼 연다
   reg('vsmdir.treeOpen', n => {
     if (!n?.path) return;
+    if (n.isFile) return openItem(n.path);
     if (panel) { go(n.path, state.active, undefined, true); panel.reveal(panel.viewColumn, true); return; }
     pendingReveal = { dir: n.path, noFocus: true };
     openPanel(true);
   });
   // 사이드바 트리에서 Tab: 목록으로 포커스를 돌려준다 (목록에서 Tab 은 트리로)
   reg('vsmdir.focusList', () => { if (!panel) return; panel.reveal(panel.viewColumn, false); post({ type: 'focusList' }); });
-  for (const k of Object.keys(A)) reg('vsmdir.' + k, (...a) => A[k](...a));
+  for (const k of Object.keys(A)) reg('vsmdir.' + k, (...a) => onTreeFile(k, a));
   // 우클릭 메뉴에서 운영체제마다 이름만 다른 항목
-  reg('vsmdir.trash', a => A.delete(a));
+  reg('vsmdir.trash', a => onTreeFile('delete', [a]));
   reg('vsmdir.revealMac', a => A.reveal(a));
-  reg('vsmdir.propsMac', a => A.props(a));
+  reg('vsmdir.propsMac', a => onTreeFile('props', [a]));
   // VS Code 탐색기 우클릭: VSMdir에서 열기
-  reg('vsmdir.openInVSMdir', uri => (uri?.fsPath ? revealPath(uri.fsPath) : A.revealActive()));
+  // (사이드바 트리의 파일 우클릭에서도 부른다. 그때는 마디의 path)
+  reg('vsmdir.openInVSMdir', uri => (uri?.fsPath || uri?.isFile ? revealPath(uri.fsPath || uri.path) : A.revealActive()));
 
   // Git 상태가 바뀌면 보고 있는 폴더의 표시를 다시 보낸다
   git.init(() => {
@@ -797,7 +813,7 @@ A.newWindow = () => openPanel(false, { newWindow: true, start: cwd() });
 
 // ---------------------------------------------------------------- 폴더 감시 (자동 새로 고침)
 // 창마다 보고 있는 폴더 하나를 감시한다. 다른 프로그램이 파일을 바꾸면 목록을 다시 읽고,
-// 폴더가 생기거나 없어지면 사이드바 트리도 다시 그린다
+// 항목이 생기거나 없어지면 사이드바 트리도 다시 그린다
 let treeTimer;
 function watchDir(p, dir) {
   const v = views.get(p);
@@ -810,9 +826,8 @@ function watchDir(p, dir) {
       clearTimeout(v.timer);
       v.timer = setTimeout(() => p.webview.postMessage({ type: 'refresh', noFocus: true }), 300);
       if (ev !== 'rename' || !name) return;
-      let isDir = true;           // 없어진 항목은 폴더였을 수도 있다
-      try { isDir = fs.statSync(path.join(dir, String(name))).isDirectory(); } catch { /* 지워짐 */ }
-      if (isDir) { clearTimeout(treeTimer); treeTimer = setTimeout(() => trees.refresh(), 1000); }
+      clearTimeout(treeTimer);
+      treeTimer = setTimeout(() => trees.refresh(), 1000);
     });
     v.watcher.on('error', () => { v.watcher?.close(); v.watcher = null; });
   } catch { /* 감시할 수 없는 폴더 (권한 등) */ }

@@ -1031,12 +1031,12 @@
       "view/item/context": [
         {
           "command": "vsmdir.searchInFolder",
-          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem != file && viewItem != fileArchive",
           "group": "0_workspace@2"
         },
         {
           "command": "vsmdir.openWorkspace",
-          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem != file && viewItem != fileArchive",
           "group": "0_workspace@1"
         },
         {
@@ -1051,7 +1051,7 @@
         },
         {
           "command": "vsmdir.openTerminalHere",
-          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem != file && viewItem != fileArchive",
           "group": "2_open@1"
         },
         {
@@ -1071,8 +1071,88 @@
         },
         {
           "command": "vsmdir.paste",
-          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem != group && viewItem != file && viewItem != fileArchive",
           "group": "3_path@0"
+        },
+        {
+          "command": "vsmdir.view",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "vsmdir.openBeside",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "vsmdir.openExternal",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "1_open@3"
+        },
+        {
+          "command": "vsmdir.openInVSMdir",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "1_open@4"
+        },
+        {
+          "command": "vsmdir.clipCut",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "2_clip@1"
+        },
+        {
+          "command": "vsmdir.clipCopy",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "2_clip@2"
+        },
+        {
+          "command": "vsmdir.copy",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "4_send@1"
+        },
+        {
+          "command": "vsmdir.move",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "4_send@2"
+        },
+        {
+          "command": "vsmdir.compress",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "5_zip@1"
+        },
+        {
+          "command": "vsmdir.extract",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem == fileArchive",
+          "group": "5_zip@2"
+        },
+        {
+          "command": "vsmdir.rename",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "6_edit@1"
+        },
+        {
+          "command": "vsmdir.delete",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/ && !isMac",
+          "group": "6_edit@2"
+        },
+        {
+          "command": "vsmdir.trash",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/ && isMac",
+          "group": "6_edit@2"
+        },
+        {
+          "command": "vsmdir.attrib",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/",
+          "group": "9_props@1"
+        },
+        {
+          "command": "vsmdir.props",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/ && !isMac",
+          "group": "9_props@2"
+        },
+        {
+          "command": "vsmdir.propsMac",
+          "when": "view =~ /^vsmdir\\.tree\\./ && viewItem =~ /^file/ && isMac",
+          "group": "9_props@2"
         }
       ]
     },
