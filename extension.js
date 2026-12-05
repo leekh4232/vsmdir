@@ -83,7 +83,7 @@ async function openItem(p) {
     } else if (ops.isMac && e === '.app') {
       spawn('open', [p], { detached: true, stdio: 'ignore' }).unref();
     } else if (cfg().get('openInVSCode', []).includes(e) || e === '') {
-      await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: true, viewColumn: vscode.ViewColumn.Beside });
+      await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { preview: true });
     } else {
       await vscode.env.openExternal(vscode.Uri.file(p));
     }
@@ -167,7 +167,7 @@ A.open = () => { const c = pane()?.cur; if (c) post({ type: 'enter', pane: state
 A.view = () => {
   const c = treeFile ? { path: treeFile } : pane()?.cur;
   if (!c || c.isDir) return;
-  vscode.commands.executeCommand('vscode.open', vscode.Uri.file(c.path), { preview: true, viewColumn: vscode.ViewColumn.Beside });
+  vscode.commands.executeCommand('vscode.open', vscode.Uri.file(c.path), { preview: true });
 };
 // 옆에 열기: 표시한 파일(없으면 커서의 파일)을 모두 편집기 옆 칸에 고정 탭으로 연다
 A.openBeside = async () => {
